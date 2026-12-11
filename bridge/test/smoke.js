@@ -162,6 +162,22 @@ async function main() {
       setTimeout(() => reject(new Error(`sem resposta WS para ${method}`)), 5000);
     });
 
+  // Handshake do GatewayBrowserClient: method "connect" precisa responder
+  // hello-ok, senão o Studio fecha com 4008 e a tela mostra erro.
+  const helloRes = await ask("0", "connect", {
+    minProtocol: 3,
+    maxProtocol: 4,
+    client: { id: "control-ui", version: "dev", platform: "web", mode: "webchat" },
+    role: "operator",
+    scopes: ["operator.read", "operator.admin"],
+    auth: { token: "token-de-teste" },
+  });
+  assert.strictEqual(helloRes.ok, true);
+  assert.strictEqual(helloRes.payload.type, "hello-ok");
+  assert.strictEqual(helloRes.payload.protocol, 4);
+  assert.strictEqual(helloRes.payload.adapterType, "openclaw");
+  console.log("ok WS connect: hello-ok protocol 4, adapterType openclaw");
+
   const statusRes = await ask("1", "status");
   assert.strictEqual(statusRes.ok, true);
   assert.strictEqual(statusRes.payload.agents.length, 4);

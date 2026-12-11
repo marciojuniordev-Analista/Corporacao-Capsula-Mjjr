@@ -280,6 +280,33 @@ function handleGatewayReq(frame) {
   const { id, method, params } = frame;
   const p = params && typeof params === "object" ? params : {};
   switch (method) {
+    case "connect":
+      // Handshake do GatewayBrowserClient: ele envia method "connect" com
+      // minProtocol 3 / maxProtocol 4 e só considera a conexão estabelecida
+      // quando recebe o payload hello-ok. Sem este case o cliente recebia
+      // unknown_method, fechava com 4008 e a tela mostrava erro.
+      // O token e a assinatura do dispositivo (params.auth / params.device)
+      // não são validados pela ponte no v0; o BRIDGE_TOKEN autentica só
+      // os endpoints HTTP do worker (/bridge/*).
+      return resOk(id, {
+        type: "hello-ok",
+        protocol: 4,
+        adapterType: "openclaw",
+        features: {
+          methods: [
+            "connect",
+            "status",
+            "agents.list",
+            "sessions.list",
+            "sessions.preview",
+            "chat.history",
+            "models.list",
+            "agent.wait",
+            "wake",
+          ],
+          events: [],
+        },
+      });
     case "status":
       return resOk(id, {
         agents: AGENTS.map((a) => ({ id: a.id, name: a.name, role: a.role })),
