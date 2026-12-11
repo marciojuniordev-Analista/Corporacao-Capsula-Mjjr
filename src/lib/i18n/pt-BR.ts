@@ -75,6 +75,29 @@ export const gatewayConnectPtBR = {
   },
 };
 
+// Passo 4b (2026-12-11) — ConnectStep do assistente de integração (tela que pede URL + token do gateway).
+// Nomes próprios ficam em inglês: Tailscale.
+export const connectStepPtBR = {
+  connected: "Conectado!",
+  connectedHint: "Seu gateway está ativo. Clique em Próximo para continuar.",
+  notConnected: "Não conectado",
+  gatewayUrl: "URL do gateway",
+  gatewayToken: "Token do gateway",
+  urlPlaceholder: "ws://localhost:18789 ou wss://seu-host",
+  tokenPlaceholder: "seu-token-de-gateway",
+  connect: "Conectar",
+  connecting: "Conectando…",
+  hideToken: "Ocultar token",
+  showToken: "Mostrar token",
+  hints: {
+    local: "Local?",
+    use: "Use",
+    tailscale: "Tailscale?",
+    ssh: "Túnel SSH?",
+    sshText: "Encaminhe a porta 18789 primeiro e depois use localhost.",
+  },
+};
+
 export const taskBoardPtBR = {
   statusLabels: {
     todo: "A fazer",
