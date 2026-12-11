@@ -4,6 +4,7 @@ import type { GatewayStatus } from "@/lib/gateway/GatewayClient";
 import { isLocalGatewayUrl } from "@/lib/gateway/local-gateway";
 import type { StudioGatewayAdapterType, StudioGatewaySettings } from "@/lib/studio/settings";
 import { RunningAvatarLoader } from "@/features/agents/components/RunningAvatarLoader";
+import { gatewayConnectPtBR } from "@/lib/i18n/pt-BR";
 
 type GatewayConnectScreenProps = {
   gatewayUrl: string;
@@ -87,35 +88,37 @@ export const GatewayConnectScreen = ({
   };
   const statusCopy = useMemo(() => {
     if (status === "connecting" && isLocal) {
-      return `Local gateway detected on port ${localPort}. Connecting…`;
+      return gatewayConnectPtBR.status.localGatewayConnecting(localPort);
     }
     if (status === "connecting") {
-      return "Connecting to remote gateway…";
+      return gatewayConnectPtBR.status.connectingRemote;
     }
     if (isLocal) {
-      return "No local gateway found.";
+      return gatewayConnectPtBR.status.noLocalGateway;
     }
-    return "Not connected to a gateway.";
+    return gatewayConnectPtBR.status.notConnected;
   }, [isLocal, localPort, status]);
   const selectedAdapterHint = useMemo(() => {
     switch (selectedAdapterType) {
       case "openclaw":
-        return "OpenClaw is the provider-rich gateway path. Use this when you want upstream model/provider routing managed by OpenClaw itself.";
+        return gatewayConnectPtBR.adapterHint.openclaw;
       case "hermes":
-        return "Hermes is the agent runtime path with its own provider/account flow behind the gateway.";
+        return gatewayConnectPtBR.adapterHint.hermes;
       case "demo":
-        return "Demo can fall back to a seeded main agent locally, or connect to the bundled mock gateway for streaming replies.";
+        return gatewayConnectPtBR.adapterHint.demo;
       case "local":
-        return "Local runtime expects a direct HTTP runtime/orchestrator boundary, not a provider catalog.";
+        return gatewayConnectPtBR.adapterHint.local;
       case "claw3d":
-        return "Claw3D runtime preserves Claw3D transcript conventions over the direct runtime seam.";
+        return gatewayConnectPtBR.adapterHint.claw3d;
       case "custom":
       default:
-        return "Custom is the generic direct runtime seam. Use it for compatible orchestrators, not for provider-specific auth flows.";
+        return gatewayConnectPtBR.adapterHint.custom;
     }
   }, [selectedAdapterType]);
   const connectDisabled = status === "connecting";
-  const connectLabel = connectDisabled ? "Connecting…" : "Connect";
+  const connectLabel = connectDisabled
+    ? gatewayConnectPtBR.connect.connecting
+    : gatewayConnectPtBR.connect.connect;
   const statusDotClass =
     status === "connected"
       ? "ui-dot-status-connected"
@@ -144,19 +147,19 @@ export const GatewayConnectScreen = ({
           type="button"
           className="ui-btn-icon ui-command-copy h-7 w-7 shrink-0"
           onClick={copyLocalCommand}
-          aria-label="Copy local gateway command"
-          title="Copy command"
+          aria-label={gatewayConnectPtBR.copyCommand.ariaLabel}
+          title={gatewayConnectPtBR.copyCommand.title}
         >
           {copyStatus === "copied" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
         </button>
       </div>
       {copyStatus === "copied" ? (
-        <p className="text-xs text-muted-foreground">Copied</p>
+        <p className="text-xs text-muted-foreground">{gatewayConnectPtBR.copyCommand.copied}</p>
       ) : copyStatus === "failed" ? (
-        <p className="ui-text-danger text-xs">Could not copy command.</p>
+        <p className="ui-text-danger text-xs">{gatewayConnectPtBR.copyCommand.failed}</p>
       ) : (
         <p className="text-xs leading-snug text-muted-foreground">
-          In a source checkout, use <span className="font-mono text-foreground">{localGatewayCommandPnpm}</span>.
+          {gatewayConnectPtBR.copyCommand.inSourceCheckout} <span className="font-mono text-foreground">{localGatewayCommandPnpm}</span>.
         </p>
       )}
     </div>
@@ -165,7 +168,7 @@ export const GatewayConnectScreen = ({
   const remoteForm = (
     <div className="mt-2.5 flex flex-col gap-3">
       <label className="flex flex-col gap-1 text-[11px] font-medium text-foreground/90">
-        Upstream URL
+        {gatewayConnectPtBR.form.upstreamUrl}
         <input
           className="ui-input h-10 rounded-md px-4 font-sans text-sm text-foreground outline-none"
           type="text"
@@ -177,27 +180,31 @@ export const GatewayConnectScreen = ({
       </label>
 
       <div className="space-y-0.5 text-xs text-muted-foreground">
-        <p className="font-medium text-foreground">Using Tailscale?</p>
+        <p className="font-medium text-foreground">{gatewayConnectPtBR.form.usingTailscale}</p>
         <p>
           URL: <span className="font-mono">wss://&lt;your-tailnet-host&gt;</span>
         </p>
       </div>
 
       <label className="flex flex-col gap-1 text-[11px] font-medium text-foreground/90">
-        {tokenOptional ? "Upstream token (optional)" : "Upstream token"}
+        {tokenOptional ? gatewayConnectPtBR.form.tokenOptional : gatewayConnectPtBR.form.tokenRequired}
         <div className="relative">
           <input
             className="ui-input h-10 w-full rounded-md px-4 pr-10 font-sans text-sm text-foreground outline-none"
             type={showToken ? "text" : "password"}
             value={token}
             onChange={(event) => onTokenChange(event.target.value)}
-            placeholder={tokenOptional ? "optional token" : "gateway token"}
+            placeholder={
+              tokenOptional
+                ? gatewayConnectPtBR.form.tokenPlaceholderOptional
+                : gatewayConnectPtBR.form.tokenPlaceholderRequired
+            }
             spellCheck={false}
           />
           <button
             type="button"
             className="ui-btn-icon absolute inset-y-0 right-1 my-auto h-8 w-8 border-transparent bg-transparent text-muted-foreground hover:bg-transparent hover:text-foreground"
-            aria-label={showToken ? "Hide token" : "Show token"}
+            aria-label={showToken ? gatewayConnectPtBR.form.hideToken : gatewayConnectPtBR.form.showToken}
             onClick={() => setShowToken((prev) => !prev)}
           >
             {showToken ? (
@@ -221,15 +228,14 @@ export const GatewayConnectScreen = ({
       {status === "connecting" ? (
         <div className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           <RunningAvatarLoader size={16} trackWidth={32} inline />
-          Connecting…
+          {gatewayConnectPtBR.connect.connecting}
         </div>
       ) : null}
       {error ? <p className="ui-text-danger text-xs leading-snug">{error}</p> : null}
       {showApprovalHint && selectedAdapterType === "openclaw" ? (
         <div className="rounded-md border border-border bg-muted/40 px-3 py-3 text-xs text-muted-foreground">
           <p className="leading-snug">
-            If the first connection attempt did not work, go to your OpenClaw computer and approve this
-            device:
+            {gatewayConnectPtBR.form.approvalHint}
           </p>
           <code className="mt-2 block overflow-x-auto whitespace-nowrap rounded-md bg-[var(--command-bg)] px-2.5 py-2 font-mono text-[11px] text-[var(--command-fg)]">
             openclaw devices approve --latest
@@ -257,16 +263,16 @@ export const GatewayConnectScreen = ({
       <div className="ui-card px-4 py-5 sm:px-6">
         <div>
           <p className="font-mono text-[10px] font-medium tracking-[0.06em] text-muted-foreground">
-            Remote gateway (recommended)
+            {gatewayConnectPtBR.remoteGateway.heading}
           </p>
           <p className="mt-2 text-sm text-foreground/90">
-            Choose a backend, then connect to its gateway URL.
+            {gatewayConnectPtBR.remoteGateway.chooseBackend}
           </p>
           <p className="mt-2 font-mono text-[11px] text-muted-foreground">
-            Selected backend: {selectedAdapterType} | Active backend: {activeAdapterType}
+            {gatewayConnectPtBR.remoteGateway.selectedBackend} {selectedAdapterType} | {gatewayConnectPtBR.remoteGateway.activeBackend} {activeAdapterType}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Each backend keeps its own saved URL and token.
+            {gatewayConnectPtBR.remoteGateway.eachBackendKeeps}
           </p>
           <p className="mt-2 text-xs leading-snug text-muted-foreground">
             {selectedAdapterHint}
@@ -277,42 +283,42 @@ export const GatewayConnectScreen = ({
               className="ui-btn-secondary px-3 py-1.5 text-[11px] font-semibold tracking-[0.05em]"
               onClick={useDemoPreset}
             >
-              Demo backend
+              {gatewayConnectPtBR.backendButton.demo}
             </button>
             <button
               type="button"
               className="ui-btn-secondary px-3 py-1.5 text-[11px] font-semibold tracking-[0.05em]"
               onClick={useHermesPreset}
             >
-              Hermes backend
+              {gatewayConnectPtBR.backendButton.hermes}
             </button>
             <button
               type="button"
               className="ui-btn-secondary px-3 py-1.5 text-[11px] font-semibold tracking-[0.05em]"
               onClick={useLocalPreset}
             >
-              Local runtime
+              {gatewayConnectPtBR.backendButton.local}
             </button>
             <button
               type="button"
               className="ui-btn-secondary px-3 py-1.5 text-[11px] font-semibold tracking-[0.05em]"
               onClick={useClaw3dPreset}
             >
-              Claw3D runtime
+              {gatewayConnectPtBR.backendButton.claw3d}
             </button>
             <button
               type="button"
               className="ui-btn-secondary px-3 py-1.5 text-[11px] font-semibold tracking-[0.05em]"
               onClick={useCustomPreset}
             >
-              Custom backend
+              {gatewayConnectPtBR.backendButton.custom}
             </button>
             <button
               type="button"
               className="ui-btn-secondary px-3 py-1.5 text-[11px] font-semibold tracking-[0.05em]"
               onClick={useOpenClawPreset}
             >
-              OpenClaw backend
+              {gatewayConnectPtBR.backendButton.openclaw}
             </button>
           </div>
         </div>
@@ -322,54 +328,56 @@ export const GatewayConnectScreen = ({
       <div className="ui-card px-4 py-4 sm:px-6 sm:py-5">
         <div className="space-y-1.5">
           <p className="font-mono text-[10px] font-semibold tracking-[0.06em] text-muted-foreground">
-            Run locally (optional)
+            {gatewayConnectPtBR.runLocally.heading}
           </p>
           <p className="text-sm text-foreground/90">
-            Start a local gateway process on this machine, then connect.
+            {gatewayConnectPtBR.runLocally.startLocal}
           </p>
         </div>
         <div className="mt-3 space-y-3">
           {commandField}
           <div className="rounded-md border border-border bg-muted/30 px-3 py-3">
-            <p className="text-xs font-medium text-foreground">Just want to see the office?</p>
+            <p className="text-xs font-medium text-foreground">{gatewayConnectPtBR.runLocally.justWantOffice}</p>
             <p className="mt-1 text-xs leading-snug text-muted-foreground">
-              Run <span className="font-mono text-foreground">{localDemoCommand}</span> to start a built-in mock gateway with demo agents.
-              Then choose <span className="font-mono text-foreground">Demo backend</span> and connect.
+              Execute <span className="font-mono text-foreground">{localDemoCommand}</span> para
+              iniciar um gateway simulado embutido com agentes de demonstração. Depois escolha{" "}
+              <span className="font-mono text-foreground">Backend de demonstração</span> e conecte.
             </p>
           </div>
           <div className="rounded-md border border-border bg-muted/30 px-3 py-3">
-            <p className="text-xs font-medium text-foreground">Using Hermes locally?</p>
+            <p className="text-xs font-medium text-foreground">{gatewayConnectPtBR.runLocally.usingHermes}</p>
             <p className="mt-1 text-xs leading-snug text-muted-foreground">
-              Run <span className="font-mono text-foreground">npm run hermes-adapter</span>, then choose
-              <span className="font-mono text-foreground"> Hermes backend</span>. The default local URL is
+              Execute <span className="font-mono text-foreground">npm run hermes-adapter</span> e escolha
+              <span className="font-mono text-foreground"> Backend Hermes</span>. A URL local padrão é
               <span className="font-mono text-foreground"> ws://localhost:18789</span>.
             </p>
           </div>
           <div className="rounded-md border border-border bg-muted/30 px-3 py-3">
-            <p className="text-xs font-medium text-foreground">Using a local or custom runtime?</p>
+            <p className="text-xs font-medium text-foreground">{gatewayConnectPtBR.runLocally.usingLocalOrCustom}</p>
             <p className="mt-1 text-xs leading-snug text-muted-foreground">
-              Choose <span className="font-mono text-foreground">Local runtime</span>,
-              <span className="font-mono text-foreground"> Claw3D runtime</span>, or
-              <span className="font-mono text-foreground"> Custom backend</span> and point the URL at
-              your orchestrator or runtime boundary. These profiles already preserve separate saved URLs
-              and tokens, but transport-specific chat handoff still needs a follow-up slice.
+              Escolha <span className="font-mono text-foreground">Execução local</span>,
+              <span className="font-mono text-foreground"> Execução Claw3D</span> ou
+              <span className="font-mono text-foreground"> Backend personalizado</span> e aponte a URL
+              para o seu orquestrador ou interface de execução. Esses perfis já guardam URLs e tokens
+              separados, mas a entrega de chat específica de cada transporte ainda precisa de uma
+              próxima etapa.
             </p>
           </div>
           <div className="rounded-md border border-border bg-muted/30 px-3 py-3">
-            <p className="text-xs font-medium text-foreground">Opening Claw3D from another machine?</p>
+            <p className="text-xs font-medium text-foreground">{gatewayConnectPtBR.runLocally.openingFromAnother}</p>
             <p className="mt-1 text-xs leading-snug text-muted-foreground">
-              Start Studio with <span className="font-mono text-foreground">HOST=0.0.0.0</span> (or a
-              specific LAN/Tailscale host) and set
-              <span className="font-mono text-foreground"> STUDIO_ACCESS_TOKEN</span> before exposing it
-              beyond localhost. Gateway settings are stored on the Studio host, but OpenClaw device approval
-              remains per browser/device.
+              Inicie o Studio com <span className="font-mono text-foreground">HOST=0.0.0.0</span> (ou um
+              host específico de LAN/Tailscale) e defina
+              <span className="font-mono text-foreground"> STUDIO_ACCESS_TOKEN</span> antes de expô-lo
+              além do localhost. As configurações do gateway ficam no host do Studio, mas a aprovação de
+              dispositivo do OpenClaw continua por navegador/dispositivo.
             </p>
           </div>
           {localGatewayDefaults ? (
             <div className="ui-input rounded-md px-3 py-3">
               <div className="space-y-2">
                 <p className="text-xs text-muted-foreground">
-                  Use token from <span className="font-mono">~/.openclaw/openclaw.json</span>.
+                  {gatewayConnectPtBR.runLocally.useTokenFrom} <span className="font-mono">~/.openclaw/openclaw.json</span>.
                 </p>
                 <p className="font-mono text-[11px] text-foreground">
                   {localGatewayDefaults.url}
@@ -379,7 +387,7 @@ export const GatewayConnectScreen = ({
                   className="ui-btn-secondary h-9 w-full px-3 text-xs font-semibold tracking-[0.05em]"
                   onClick={onUseLocalDefaults}
                 >
-                  Use local defaults
+                  {gatewayConnectPtBR.runLocally.useLocalDefaults}
                 </button>
               </div>
             </div>

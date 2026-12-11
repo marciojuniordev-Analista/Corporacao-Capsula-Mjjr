@@ -16,6 +16,7 @@ import {
 } from "@/lib/cron/types";
 import type { GatewayClient, GatewayStatus } from "@/lib/gateway/GatewayClient";
 import { isGatewayDisconnectLikeError } from "@/lib/gateway/GatewayClient";
+import { playbooksPtBR } from "@/lib/i18n/pt-BR";
 
 type TemplateDefinition = {
   id: string;
@@ -27,10 +28,10 @@ type TemplateDefinition = {
 const PLAYBOOK_TEMPLATES: TemplateDefinition[] = [
   {
     id: "daily-briefing",
-    name: "Daily Morning Briefing",
-    description: "Every day at 9am. Summarize priorities, blockers, and what changed overnight.",
+    name: playbooksPtBR.templatesById["daily-briefing"].name,
+    description: playbooksPtBR.templatesById["daily-briefing"].description,
     buildInput: (agent, customName) => ({
-      name: customName || "Daily Morning Briefing",
+      name: customName || playbooksPtBR.templatesById["daily-briefing"].name,
       agentId: agent.agentId,
       sessionKey: agent.sessionKey,
       enabled: true,
@@ -39,18 +40,17 @@ const PLAYBOOK_TEMPLATES: TemplateDefinition[] = [
       wakeMode: "now",
       payload: {
         kind: "agentTurn",
-        message:
-          "Create a concise morning briefing for headquarters. Summarize current priorities, blocked work, recent notable changes, and the next recommended actions.",
+        message: playbooksPtBR.templatesById["daily-briefing"].message,
         thinking: "high",
       },
     }),
   },
   {
     id: "nightly-code-review",
-    name: "Nightly Code Review Digest",
-    description: "Every night at midnight. Review the day and summarize risky changes or regressions.",
+    name: playbooksPtBR.templatesById["nightly-code-review"].name,
+    description: playbooksPtBR.templatesById["nightly-code-review"].description,
     buildInput: (agent, customName) => ({
-      name: customName || "Nightly Code Review Digest",
+      name: customName || playbooksPtBR.templatesById["nightly-code-review"].name,
       agentId: agent.agentId,
       sessionKey: agent.sessionKey,
       enabled: true,
@@ -59,18 +59,17 @@ const PLAYBOOK_TEMPLATES: TemplateDefinition[] = [
       wakeMode: "now",
       payload: {
         kind: "agentTurn",
-        message:
-          "Review the latest work available to you and produce a digest of risky changes, unresolved questions, and follow-up recommendations for the team.",
+        message: playbooksPtBR.templatesById["nightly-code-review"].message,
         thinking: "high",
       },
     }),
   },
   {
     id: "hourly-health-check",
-    name: "Hourly Health Check",
-    description: "Every 60 minutes. Report runtime health, failures, and anything that needs intervention.",
+    name: playbooksPtBR.templatesById["hourly-health-check"].name,
+    description: playbooksPtBR.templatesById["hourly-health-check"].description,
     buildInput: (agent, customName) => ({
-      name: customName || "Hourly Health Check",
+      name: customName || playbooksPtBR.templatesById["hourly-health-check"].name,
       agentId: agent.agentId,
       sessionKey: agent.sessionKey,
       enabled: true,
@@ -79,18 +78,17 @@ const PLAYBOOK_TEMPLATES: TemplateDefinition[] = [
       wakeMode: "now",
       payload: {
         kind: "agentTurn",
-        message:
-          "Run a health check. Summarize your current status, errors, blocked tasks, pending approvals, and whether a human needs to step in.",
+        message: playbooksPtBR.templatesById["hourly-health-check"].message,
         thinking: "medium",
       },
     }),
   },
   {
     id: "weekly-progress-report",
-    name: "Weekly Progress Report",
-    description: "Every Monday at 8am. Roll up wins, unfinished work, and next steps.",
+    name: playbooksPtBR.templatesById["weekly-progress-report"].name,
+    description: playbooksPtBR.templatesById["weekly-progress-report"].description,
     buildInput: (agent, customName) => ({
-      name: customName || "Weekly Progress Report",
+      name: customName || playbooksPtBR.templatesById["weekly-progress-report"].name,
       agentId: agent.agentId,
       sessionKey: agent.sessionKey,
       enabled: true,
@@ -99,18 +97,17 @@ const PLAYBOOK_TEMPLATES: TemplateDefinition[] = [
       wakeMode: "now",
       payload: {
         kind: "agentTurn",
-        message:
-          "Write a weekly progress report for headquarters. Include completed work, unfinished work, risks, and the most important next steps.",
+        message: playbooksPtBR.templatesById["weekly-progress-report"].message,
         thinking: "high",
       },
     }),
   },
   {
     id: "continuous-monitor",
-    name: "Continuous Monitor",
-    description: "Every 15 minutes. Watch for drift, silent failures, or anything unusual.",
+    name: playbooksPtBR.templatesById["continuous-monitor"].name,
+    description: playbooksPtBR.templatesById["continuous-monitor"].description,
     buildInput: (agent, customName) => ({
-      name: customName || "Continuous Monitor",
+      name: customName || playbooksPtBR.templatesById["continuous-monitor"].name,
       agentId: agent.agentId,
       sessionKey: agent.sessionKey,
       enabled: true,
@@ -119,8 +116,7 @@ const PLAYBOOK_TEMPLATES: TemplateDefinition[] = [
       wakeMode: "now",
       payload: {
         kind: "agentTurn",
-        message:
-          "Monitor your current context and report only if you detect unusual behavior, blocked progress, repeated failures, or opportunities that need attention.",
+        message: playbooksPtBR.templatesById["continuous-monitor"].message,
         thinking: "medium",
       },
     }),
@@ -128,8 +124,8 @@ const PLAYBOOK_TEMPLATES: TemplateDefinition[] = [
 ];
 
 const formatRelativeDateTime = (timestampMs?: number) => {
-  if (!timestampMs || !Number.isFinite(timestampMs)) return "Unknown";
-  return new Date(timestampMs).toLocaleString([], {
+  if (!timestampMs || !Number.isFinite(timestampMs)) return playbooksPtBR.unknown;
+  return new Date(timestampMs).toLocaleString("pt-BR", {
     month: "short",
     day: "numeric",
     hour: "2-digit",
@@ -231,7 +227,7 @@ export function PlaybooksPanel({
       const result = await listCronJobs(client, { includeDisabled: true });
       setJobs(sortCronJobsByUpdatedAt(result.jobs));
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to load playbooks.";
+      const message = err instanceof Error ? err.message : playbooksPtBR.failedLoad;
       setError(message);
       if (!isGatewayDisconnectLikeError(err)) {
         console.error(message);
@@ -247,13 +243,13 @@ export function PlaybooksPanel({
 
   const handleCreate = useCallback(async () => {
     if (!cronEnabled) {
-      setError("This runtime does not expose scheduled playbooks.");
+      setError(playbooksPtBR.runtimeNoPlaybooks);
       return;
     }
     if (!activeTemplate) return;
     const agent = agentById.get(selectedAgentId);
     if (!agent) {
-      setError("Pick an agent before launching a playbook.");
+      setError(playbooksPtBR.pickAgentBeforeLaunch);
       return;
     }
 
@@ -262,13 +258,13 @@ export function PlaybooksPanel({
     setActionMessage(null);
     try {
       await createCronJob(client, activeTemplate.buildInput(agent, nameOverride.trim()));
-      setActionMessage(`Created "${nameOverride.trim() || activeTemplate.name}".`);
+      setActionMessage(playbooksPtBR.created(nameOverride.trim() || activeTemplate.name));
       setSelectedTemplateId(null);
       setSelectedAgentId("");
       setNameOverride("");
       await loadJobs();
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to create playbook.";
+      const message = err instanceof Error ? err.message : playbooksPtBR.failedCreate;
       setError(message);
     } finally {
       setCreateBusy(false);
@@ -286,10 +282,10 @@ export function PlaybooksPanel({
       setActionMessage(null);
       try {
         const result = await runCronJobNow(client, jobId);
-        setActionMessage(result.ok ? "Playbook triggered." : "Playbook trigger failed.");
+        setActionMessage(result.ok ? playbooksPtBR.triggered : playbooksPtBR.triggerFailed);
         await loadJobs();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to run playbook.");
+        setError(err instanceof Error ? err.message : playbooksPtBR.failedRun);
       } finally {
         setRunBusyJobId(null);
       }
@@ -308,10 +304,10 @@ export function PlaybooksPanel({
       setActionMessage(null);
       try {
         const result = await removeCronJob(client, jobId);
-        setActionMessage(result.ok && result.removed ? "Playbook removed." : "Playbook was not removed.");
+        setActionMessage(result.ok && result.removed ? playbooksPtBR.removed : playbooksPtBR.notRemoved);
         await loadJobs();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to delete playbook.");
+        setError(err instanceof Error ? err.message : playbooksPtBR.failedDelete);
       } finally {
         setDeleteBusyJobId(null);
       }
@@ -340,9 +336,9 @@ export function PlaybooksPanel({
           jql: jiraJql.trim(),
         },
       });
-      setActionMessage("Standup settings saved.");
+      setActionMessage(playbooksPtBR.standupSaved);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save standup settings.");
+      setError(err instanceof Error ? err.message : playbooksPtBR.failedSaveStandup);
     }
   }, [
     jiraApiToken,
@@ -361,7 +357,7 @@ export function PlaybooksPanel({
 
   const handleSaveManualNotes = useCallback(async () => {
     if (!standupAgentId) {
-      setError("Pick an agent before saving standup notes.");
+      setError(playbooksPtBR.pickAgentBeforeNotes);
       return;
     }
     setError(null);
@@ -373,9 +369,9 @@ export function PlaybooksPanel({
         blockers: manualBlockers.trim(),
         note: manualNote.trim(),
       });
-      setActionMessage("Standup notes saved.");
+      setActionMessage(playbooksPtBR.notesSaved);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save standup notes.");
+      setError(err instanceof Error ? err.message : playbooksPtBR.failedSaveNotes);
     }
   }, [
     manualBlockers,
@@ -395,7 +391,7 @@ export function PlaybooksPanel({
               Playbooks
             </div>
             <div className="mt-1 font-mono text-[11px] text-white/40">
-              Launch reusable schedules for the whole headquarters.
+              {playbooksPtBR.subtitle}
             </div>
           </div>
           <button
@@ -404,7 +400,7 @@ export function PlaybooksPanel({
             disabled={!cronEnabled}
             className="rounded border border-cyan-500/20 bg-cyan-500/10 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-cyan-200 transition-colors hover:border-cyan-400/40 hover:text-cyan-100"
           >
-            Refresh
+            {playbooksPtBR.refresh}
           </button>
         </div>
         {!cronEnabled ? (
@@ -421,16 +417,16 @@ export function PlaybooksPanel({
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="border-b border-cyan-500/10 px-4 py-3">
           <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-            Active Jobs
+            {playbooksPtBR.activeJobs}
           </div>
           <div className="mt-3 space-y-2">
             {loading ? (
-              <div className="font-mono text-[11px] text-white/40">Loading scheduled jobs.</div>
+              <div className="font-mono text-[11px] text-white/40">{playbooksPtBR.loadingJobs}</div>
             ) : jobs.length === 0 ? (
-              <div className="font-mono text-[11px] text-white/35">No active playbooks yet.</div>
+              <div className="font-mono text-[11px] text-white/35">{playbooksPtBR.noActivePlaybooks}</div>
             ) : (
               jobs.map((job) => {
-                const agentName = agentById.get(job.agentId ?? "")?.name || job.agentId || "Unknown";
+                const agentName = agentById.get(job.agentId ?? "")?.name || job.agentId || playbooksPtBR.unknown;
                 return (
                   <div
                     key={job.id}
@@ -444,14 +440,14 @@ export function PlaybooksPanel({
                         <div className="mt-1 font-mono text-[11px] text-white/45">{agentName}</div>
                       </div>
                       <div className="shrink-0 rounded border border-cyan-500/20 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-cyan-200">
-                        {job.state.lastStatus ?? "ready"}
+                        {job.state.lastStatus ?? playbooksPtBR.ready}
                       </div>
                     </div>
 
                     <div className="mt-3 space-y-1 font-mono text-[11px] text-white/65">
                       <div>{formatCronSchedule(job.schedule)}</div>
-                      <div>Next run: {formatRelativeDateTime(job.state.nextRunAtMs)}</div>
-                      <div>Last run: {formatRelativeDateTime(job.state.lastRunAtMs)}</div>
+                      <div>{playbooksPtBR.nextRun} {formatRelativeDateTime(job.state.nextRunAtMs)}</div>
+                      <div>{playbooksPtBR.lastRun} {formatRelativeDateTime(job.state.lastRunAtMs)}</div>
                     </div>
 
                     <div className="mt-3 flex gap-2">
@@ -461,7 +457,7 @@ export function PlaybooksPanel({
                         disabled={runBusyJobId === job.id || deleteBusyJobId === job.id}
                         className="rounded border border-amber-500/25 bg-amber-500/10 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-amber-200 transition-colors hover:border-amber-400/50 hover:text-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        {runBusyJobId === job.id ? "Running" : "Run now"}
+                        {runBusyJobId === job.id ? playbooksPtBR.running : playbooksPtBR.runNow}
                       </button>
                       <button
                         type="button"
@@ -469,7 +465,7 @@ export function PlaybooksPanel({
                         disabled={deleteBusyJobId === job.id || runBusyJobId === job.id}
                         className="rounded border border-rose-500/25 bg-rose-500/10 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-rose-200 transition-colors hover:border-rose-400/50 hover:text-rose-100 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        {deleteBusyJobId === job.id ? "Deleting" : "Delete"}
+                        {deleteBusyJobId === job.id ? playbooksPtBR.deleting : playbooksPtBR.delete}
                       </button>
                     </div>
                   </div>
@@ -484,10 +480,10 @@ export function PlaybooksPanel({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-emerald-200/85">
-                  Automated Standup
+                  {playbooksPtBR.automatedStandup}
                 </div>
                 <div className="mt-1 font-mono text-[11px] leading-5 text-white/50">
-                  Configure the daily meeting, Jira source, and manual notes board.
+                  {playbooksPtBR.standupDescription}
                 </div>
               </div>
               <button
@@ -495,7 +491,7 @@ export function PlaybooksPanel({
                 onClick={() => void standup.startMeeting("manual")}
                 className="rounded border border-emerald-500/25 bg-emerald-500/10 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-emerald-100 transition-colors hover:border-emerald-400/50 hover:text-white"
               >
-                Start now
+                {playbooksPtBR.startNow}
               </button>
             </div>
 
@@ -506,12 +502,12 @@ export function PlaybooksPanel({
                   checked={standupScheduleEnabled}
                   onChange={(event) => setStandupScheduleEnabled(event.target.checked)}
                 />
-                Enable scheduled standup.
+                {playbooksPtBR.enableScheduledStandup}
               </label>
 
               <label className="flex flex-col gap-1">
                 <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                  Cron expression
+                  {playbooksPtBR.cronExpression}
                 </span>
                 <input
                   value={standupCronExpr}
@@ -522,7 +518,7 @@ export function PlaybooksPanel({
 
               <label className="flex flex-col gap-1">
                 <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                  Timezone
+                  {playbooksPtBR.timezone}
                 </span>
                 <input
                   value={standupTimezone}
@@ -533,7 +529,7 @@ export function PlaybooksPanel({
 
               <label className="flex flex-col gap-1">
                 <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                  Seconds per speaker
+                  {playbooksPtBR.secondsPerSpeaker}
                 </span>
                 <input
                   value={standupSpeakerSeconds}
@@ -548,7 +544,7 @@ export function PlaybooksPanel({
                   checked={standupAutoOpenBoard}
                   onChange={(event) => setStandupAutoOpenBoard(event.target.checked)}
                 />
-                Auto-open the standup board when a meeting starts.
+                {playbooksPtBR.autoOpenBoard}
               </label>
 
               <label className="flex items-center gap-2 font-mono text-[11px] text-white/75">
@@ -557,12 +553,12 @@ export function PlaybooksPanel({
                   checked={jiraEnabled}
                   onChange={(event) => setJiraEnabled(event.target.checked)}
                 />
-                Enable Jira source.
+                {playbooksPtBR.enableJiraSource}
               </label>
 
               <label className="flex flex-col gap-1">
                 <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                  Jira base URL
+                  {playbooksPtBR.jiraBaseUrl}
                 </span>
                 <input
                   value={jiraBaseUrl}
@@ -574,7 +570,7 @@ export function PlaybooksPanel({
 
               <label className="flex flex-col gap-1">
                 <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                  Jira email
+                  {playbooksPtBR.jiraEmail}
                 </span>
                 <input
                   value={jiraEmail}
@@ -585,7 +581,7 @@ export function PlaybooksPanel({
 
               <label className="flex flex-col gap-1">
                 <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                  Jira API token
+                  {playbooksPtBR.jiraApiToken}
                 </span>
                 <input
                   type="password"
@@ -595,20 +591,20 @@ export function PlaybooksPanel({
                     setJiraApiTokenConfigured(event.target.value.trim().length > 0);
                   }}
                   placeholder={
-                    jiraApiTokenConfigured ? "Stored on Studio host. Enter to replace." : ""
+                    jiraApiTokenConfigured ? playbooksPtBR.tokenStoredHint : ""
                   }
                   className="rounded border border-white/10 bg-black/50 px-2 py-2 font-mono text-[11px] text-white/80 outline-none"
                 />
                 {jiraApiTokenConfigured ? (
                   <span className="text-[10px] text-white/45">
-                    A Jira API token is already stored on the Studio host.
+                    {playbooksPtBR.tokenAlreadyStored}
                   </span>
                 ) : null}
               </label>
 
               <label className="flex flex-col gap-1">
                 <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                  Jira project key
+                  {playbooksPtBR.jiraProjectKey}
                 </span>
                 <input
                   value={jiraProjectKey}
@@ -619,7 +615,7 @@ export function PlaybooksPanel({
 
               <label className="flex flex-col gap-1">
                 <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                  Jira JQL override
+                  {playbooksPtBR.jiraJqlOverride}
                 </span>
                 <textarea
                   value={jiraJql}
@@ -635,25 +631,25 @@ export function PlaybooksPanel({
                 disabled={standup.saving}
                 className="rounded border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.18em] text-emerald-100 transition-colors hover:border-emerald-400/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {standup.saving ? "Saving standup settings" : "Save standup settings"}
+                {standup.saving ? playbooksPtBR.savingStandupSettings : playbooksPtBR.saveStandupSettings}
               </button>
             </div>
 
             <div className="mt-4 border-t border-white/10 pt-4">
               <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                Manual board input
+                {playbooksPtBR.manualBoardInput}
               </div>
               <div className="mt-3 grid gap-3">
                 <label className="flex flex-col gap-1">
                   <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                    Agent
+                    {playbooksPtBR.agent}
                   </span>
                   <select
                     value={standupAgentId}
                     onChange={(event) => setStandupAgentId(event.target.value)}
                     className="rounded border border-white/10 bg-black/50 px-2 py-2 font-mono text-[11px] text-white/80 outline-none"
                   >
-                    <option value="">Select an agent</option>
+                    <option value="">{playbooksPtBR.selectAgent}</option>
                     {agents.map((agent) => (
                       <option key={agent.agentId} value={agent.agentId}>
                         {agent.name || agent.agentId}
@@ -664,7 +660,7 @@ export function PlaybooksPanel({
 
                 <label className="flex flex-col gap-1">
                   <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                    Jira assignee hint
+                    {playbooksPtBR.jiraAssigneeHint}
                   </span>
                   <input
                     value={manualJiraAssignee}
@@ -675,7 +671,7 @@ export function PlaybooksPanel({
 
                 <label className="flex flex-col gap-1">
                   <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                    Current task
+                    {playbooksPtBR.currentTask}
                   </span>
                   <input
                     value={manualTask}
@@ -686,7 +682,7 @@ export function PlaybooksPanel({
 
                 <label className="flex flex-col gap-1">
                   <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                    Blockers
+                    {playbooksPtBR.blockers}
                   </span>
                   <textarea
                     value={manualBlockers}
@@ -698,7 +694,7 @@ export function PlaybooksPanel({
 
                 <label className="flex flex-col gap-1">
                   <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                    Manual note
+                    {playbooksPtBR.manualNote}
                   </span>
                   <textarea
                     value={manualNote}
@@ -713,24 +709,27 @@ export function PlaybooksPanel({
                   onClick={() => void handleSaveManualNotes()}
                   className="rounded border border-cyan-500/25 bg-cyan-500/10 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.18em] text-cyan-100 transition-colors hover:border-cyan-400/50 hover:text-white"
                 >
-                  Save manual notes
+                  {playbooksPtBR.saveManualNotes}
                 </button>
               </div>
             </div>
 
             {standup.meeting ? (
               <div className="mt-4 rounded border border-white/8 bg-white/[0.03] px-3 py-3 font-mono text-[11px] text-white/65">
-                <div>Meeting phase: {standup.meeting.phase}</div>
-                <div>Participants: {standup.meeting.participantOrder.length}</div>
+                <div>{playbooksPtBR.meetingPhase} {standup.meeting.phase}</div>
+                <div>{playbooksPtBR.participants} {standup.meeting.participantOrder.length}</div>
                 <div>
-                  Current speaker: {standup.meeting.currentSpeakerAgentId ?? "Waiting"}
+                  {
+                  playbooksPtBR.currentSpeaker
+                }{" "}
+                {standup.meeting.currentSpeakerAgentId ?? playbooksPtBR.waiting}
                 </div>
               </div>
             ) : null}
           </div>
 
           <div className="mt-4 font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-            Templates
+            {playbooksPtBR.templates}
           </div>
           <div className="mt-3 space-y-2">
             {PLAYBOOK_TEMPLATES.map((template) => {
@@ -767,14 +766,14 @@ export function PlaybooksPanel({
                     <div className="mt-3 space-y-3 border-t border-cyan-500/10 pt-3">
                       <label className="flex flex-col gap-1">
                         <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                          Agent
+                          {playbooksPtBR.agent}
                         </span>
                         <select
                           value={selectedAgentId}
                           onChange={(event) => setSelectedAgentId(event.target.value)}
                           className="rounded border border-white/10 bg-black/50 px-2 py-2 font-mono text-[11px] text-white/80 outline-none"
                         >
-                          <option value="">Select an agent</option>
+                          <option value="">{playbooksPtBR.selectAgent}</option>
                           {agents.map((agent) => (
                             <option key={agent.agentId} value={agent.agentId}>
                               {agent.name || agent.agentId}
@@ -785,7 +784,7 @@ export function PlaybooksPanel({
 
                       <label className="flex flex-col gap-1">
                         <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/35">
-                          Name override
+                          {playbooksPtBR.nameOverride}
                         </span>
                         <input
                           value={nameOverride}
@@ -801,7 +800,7 @@ export function PlaybooksPanel({
                         disabled={createBusy}
                         className="w-full rounded border border-cyan-500/25 bg-cyan-500/10 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.18em] text-cyan-100 transition-colors hover:border-cyan-400/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        {createBusy ? "Creating playbook" : "Launch playbook"}
+                        {createBusy ? playbooksPtBR.creatingPlaybook : playbooksPtBR.launchPlaybook}
                       </button>
                     </div>
                   ) : null}
