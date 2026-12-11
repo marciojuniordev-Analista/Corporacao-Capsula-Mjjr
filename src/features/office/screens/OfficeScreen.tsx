@@ -10,6 +10,10 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { MessageSquare, ChevronDown, ChevronLeft, ChevronRight, Mic } from "lucide-react";
+import {
+  officeScreenPtBR as t,
+  officeScreenPtBR2 as t2,
+} from "@/lib/i18n/pt-BR";
 import { RetroOffice3D } from "@/features/retro-office/RetroOffice3D";
 import type { OfficeAgent } from "@/features/retro-office/core/types";
 import { RunningAvatarLoader } from "@/features/agents/components/RunningAvatarLoader";
@@ -389,18 +393,18 @@ const buildIdentityFileDraft = (identity: AgentIdentityValues) => {
 
 const resolveOfficeMutationGuardMessage = (guardReason?: string) => {
   if (guardReason === "not-connected") {
-    return "Connect to the gateway before changing the office fleet.";
+    return t.mutationGuard.notConnected;
   }
   if (guardReason === "create-block-active") {
-    return "Finish the active agent creation before starting another fleet change.";
+    return t.mutationGuard.createBlockActive;
   }
   if (guardReason === "rename-block-active") {
-    return "Finish the active rename before changing the office fleet.";
+    return t.mutationGuard.renameBlockActive;
   }
   if (guardReason === "delete-block-active") {
-    return "Finish the active deletion before changing the office fleet.";
+    return t.mutationGuard.deleteBlockActive;
   }
-  return "The office fleet is busy right now.";
+  return t.mutationGuard.busy;
 };
 
 const PHONE_BOOTH_ASSISTANT_FALLBACK_RE =
@@ -1958,14 +1962,14 @@ export function OfficeScreen({
   const runCompanyBuilderAiTask = useCallback(
     async (prompt: string, statusText: string) => {
       if (status !== "connected") {
-        throw new Error("Connect to a runtime before using the company builder.");
+        throw new Error(t.companyBuilder.connectRuntimeFirst);
       }
       const livePlannerAgent = resolveCompanyPlanningAgent({
         agents: stateRef.current.agents,
         preferredAgentId: selectedChatAgentId ?? state.selectedAgentId,
       });
       if (!livePlannerAgent) {
-        throw new Error("Create or load at least one agent before using AI suggestions.");
+        throw new Error(t.companyBuilder.needAgentFirst);
       }
       setCompanyBuilderStatusLine(statusText);
       return runOpenClawPlanningPrompt({
@@ -1986,7 +1990,7 @@ export function OfficeScreen({
       try {
         const improvedBrief = await runCompanyBuilderAiTask(
           buildImproveCompanyBriefPrompt(brief),
-          "Improving your company brief with the connected runtime.",
+          t.companyBuilder.improvingBrief,
         );
         setCompanyBuilderInput((current) => ({
           ...current,
@@ -1996,7 +2000,7 @@ export function OfficeScreen({
         return improvedBrief;
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : "Failed to improve the company brief.";
+          error instanceof Error ? error.message : t.companyBuilder.failedImproveBrief;
         setCompanyBuilderError(message);
         throw error;
       } finally {
@@ -2013,7 +2017,7 @@ export function OfficeScreen({
       try {
         const response = await runCompanyBuilderAiTask(
           buildGenerateCompanyPlanPrompt(brief),
-          "Generating your AI company structure with the connected runtime.",
+          t.companyBuilder.generatingPlan,
         );
         const parsedPlan = parseCompanyPlanFromAssistantText(response);
         const nextInput: CompanyBuilderInput = {
@@ -2024,7 +2028,7 @@ export function OfficeScreen({
         return parsedPlan;
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : "Failed to generate the company plan.";
+          error instanceof Error ? error.message : t.companyBuilder.failedGeneratePlan;
         setCompanyBuilderError(message);
         throw error;
       } finally {
@@ -2056,7 +2060,7 @@ export function OfficeScreen({
   const handleCreateCompanyFromPlan = useCallback(
     async (params: { input: CompanyBuilderInput; plan: CompanyBuilderPlan }) => {
       if (status !== "connected") {
-        const message = "Connect to a runtime before creating the company.";
+        const message = t.companyBuilder.connectRuntimeBeforeCreate;
         setCompanyBuilderError(message);
         throw new Error(message);
       }
@@ -2169,7 +2173,7 @@ export function OfficeScreen({
         setCompanyBuilderOpen(false);
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : "Failed to create the company.";
+          error instanceof Error ? error.message : t.companyBuilder.failedCreateCompany;
         setCompanyBuilderError(message);
         throw error;
       } finally {
@@ -2190,16 +2194,16 @@ export function OfficeScreen({
   const createAgentStatusLine = useMemo(() => {
     if (!createAgentBlock) return null;
     if (createAgentBlock.phase === "queued") {
-      return "Waiting for active runs to finish before creating the new agent.";
+      return t.agentStatus.waitingToCreate;
     }
-    return `Creating ${createAgentBlock.agentName}.`;
+    return t.agentStatus.creating(createAgentBlock.agentName);
   }, [createAgentBlock]);
   const deleteAgentStatusLine = useMemo(() => {
     if (!deleteAgentBlock) return null;
     if (deleteAgentBlock.phase === "queued") {
-      return `Waiting for active runs to finish before deleting ${deleteAgentBlock.agentName}.`;
+      return t.agentStatus.waitingToDelete(deleteAgentBlock.agentName);
     }
-    return `Deleting ${deleteAgentBlock.agentName}.`;
+    return t.agentStatus.deleting(deleteAgentBlock.agentName);
   }, [deleteAgentBlock]);
   const handleCreateAgentFromIdentity = useCallback(
     async (identity: AgentIdentityValues) => {
@@ -2268,9 +2272,9 @@ export function OfficeScreen({
                 const message =
                   error instanceof Error
                     ? error.message
-                    : "Failed to apply default permissions.";
+                    : t.agentCreation.failedApplyPermissions;
                 setError(
-                  `Agent created, but default permissions could not be applied: ${message}`,
+                  t.agentCreation.createdButPermissionsFailed(message),
                 );
               }
             }
@@ -2327,7 +2331,7 @@ export function OfficeScreen({
             name: nextName,
           });
           if (!renamed) {
-            throw new Error("Saved the wizard files, but could not rename the live agent.");
+            throw new Error(t.agentCreation.savedButRenameFailed);
           }
         }
         handleAvatarProfileSave(params.agentId, params.profile);
@@ -2337,7 +2341,7 @@ export function OfficeScreen({
         openAgentEditor(params.agentId, "IDENTITY.md");
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : "Failed to finish creating the agent.";
+          error instanceof Error ? error.message : t.agentCreation.failedFinish;
         setCreateAgentModalError(message);
       } finally {
         setCreateAgentBusy(false);
@@ -2370,13 +2374,13 @@ export function OfficeScreen({
       );
       if (!agent) return;
       const confirmed = window.confirm(
-        `Delete ${agent.name}? This removes the agent record from OpenClaw and clears its scheduled automations. Claw3D will not touch workspace files.`,
+        t.deleteAgent.confirm(agent.name),
       );
       if (!confirmed) return;
 
       await runAgentConfigMutationLifecycle({
         kind: "delete-agent",
-        label: `Delete ${agent.name}`,
+        label: t.deleteAgent.label(agent.name),
         isLocalGateway: false,
         deps: {
           enqueueConfigMutation,
@@ -2471,7 +2475,7 @@ export function OfficeScreen({
       });
       setCreateAgentBusy(false);
       setCreateAgentWizardOpen(false);
-      setError("Agent creation timed out.");
+      setError(t.agentCreation.timedOut);
       void loadAgents({ forceSettings: true });
     }, remaining);
     return () => {
@@ -2765,7 +2769,7 @@ export function OfficeScreen({
         [
           {
             id: agent.agentId,
-            name: agent.name || "Agent",
+            name: agent.name || t.feed.agentFallback,
             text: previewText,
             ts: previewTs,
             kind: "reply" as const,
@@ -2802,12 +2806,12 @@ export function OfficeScreen({
               patch.status === "running" || Boolean(patch.runId);
             if (isNowWorking !== wasWorking) {
               prevWorkingRef.current[agentId] = isNowWorking;
-              const text = isNowWorking ? "started working" : "went idle";
+              const text = isNowWorking ? t.feed.startedWorking : t.feed.wentIdle;
               setFeedEvents((prev) =>
                 [
                   {
                     id: agentId,
-                    name: agent.name || "Agent",
+                    name: agent.name || t.feed.agentFallback,
                     text,
                     ts: Date.now(),
                     kind: "status" as const,
@@ -3693,7 +3697,7 @@ export function OfficeScreen({
           assistantText?: string | null;
         };
         if (!response.ok) {
-          throw new Error(payload.error || "Failed to deliver the remote office message.");
+          throw new Error(payload.error || t2.remoteMessage.failedToDeliver);
         }
         const assistantText =
           typeof payload.assistantText === "string" ? payload.assistantText.trim() : "";
@@ -3706,7 +3710,7 @@ export function OfficeScreen({
             {
               id: randomUUID(),
               role: "system",
-              text: "Delivered to the remote agent.",
+              text: t2.remoteMessage.delivered,
               timestampMs: Date.now(),
             },
             ...(assistantText
@@ -3725,7 +3729,7 @@ export function OfficeScreen({
         const messageText =
           error instanceof Error
             ? error.message
-            : "Failed to deliver the remote office message.";
+            : t2.remoteMessage.failedToDeliver;
         updateRemoteChatSession(agentId, (session) => ({
           ...session,
           sending: false,
@@ -3735,7 +3739,7 @@ export function OfficeScreen({
             {
               id: randomUUID(),
               role: "system",
-              text: `Delivery failed: ${messageText}`,
+              text: t2.remoteMessage.deliveryFailed(messageText),
               timestampMs: Date.now(),
             },
           ],
@@ -3753,7 +3757,7 @@ export function OfficeScreen({
         updateRemoteChatSession(agentId, (session) => ({
           ...session,
           handoffing: false,
-          error: `Remote handoff must be ${MAX_REMOTE_MESSAGE_CHARS} characters or fewer.`,
+          error: t2.remoteHandoff.tooLong(String(MAX_REMOTE_MESSAGE_CHARS)),
         }));
         return;
       }
@@ -3811,7 +3815,7 @@ export function OfficeScreen({
         });
         const payload = (await response.json()) as { error?: string };
         if (!response.ok) {
-          throw new Error(payload.error || "Failed to deliver the remote handoff.");
+          throw new Error(payload.error || t2.remoteHandoff.failedToDeliver);
         }
         updateRemoteChatSession(agentId, (session) => ({
           ...session,
@@ -3822,14 +3826,14 @@ export function OfficeScreen({
             {
               id: randomUUID(),
               role: "system",
-              text: "Handoff delivered to the remote agent.",
+              text: t2.remoteHandoff.delivered,
               timestampMs: Date.now(),
             },
           ],
         }));
       } catch (error) {
         const messageText =
-          error instanceof Error ? error.message : "Failed to deliver the remote handoff.";
+          error instanceof Error ? error.message : t2.remoteHandoff.failedToDeliver;
         updateRemoteChatSession(agentId, (session) => ({
           ...session,
           handoffing: false,
@@ -3839,7 +3843,7 @@ export function OfficeScreen({
             {
               id: randomUUID(),
               role: "system",
-              text: `Handoff failed: ${messageText}`,
+              text: t2.remoteHandoff.failed(messageText),
               timestampMs: Date.now(),
             },
           ],
@@ -4069,7 +4073,7 @@ export function OfficeScreen({
       } | null;
       if (!response.ok) {
         throw new Error(
-          result?.error?.trim() || "Failed to transcribe voice input.",
+          result?.error?.trim() || t2.voice.failedToTranscribe,
         );
       }
       if (result?.ignored) {
@@ -4077,7 +4081,7 @@ export function OfficeScreen({
       }
       const transcript = result?.transcript?.trim() ?? "";
       if (!transcript) {
-        throw new Error("OpenClaw returned an empty transcript.");
+        throw new Error(t2.voice.emptyTranscript);
       }
       return transcript;
     },
@@ -4090,7 +4094,7 @@ export function OfficeScreen({
       payload: VoiceSendPayload,
     ) => {
       if (!agent) {
-        throw new Error("Target agent not found.");
+        throw new Error(t2.voice.targetAgentNotFound);
       }
       const transcript = await transcribeVoicePayload(payload);
       if (!transcript) return;
@@ -4102,7 +4106,7 @@ export function OfficeScreen({
   const handleVoiceSend = useCallback(
     async (payload: VoiceSendPayload) => {
       if (!focusedChatAgent) {
-        throw new Error("Select an agent before using push-to-talk.");
+        throw new Error(t2.voice.selectAgentFirst);
       }
       await sendVoicePayloadToAgent(focusedChatAgent, payload);
     },
@@ -4120,7 +4124,7 @@ export function OfficeScreen({
     enabled: status === "connected" && Boolean(mainAgent),
     onVoiceSend: async (payload) => {
       if (!mainAgent) {
-        throw new Error("Main agent not found.");
+        throw new Error(t2.voice.mainAgentNotFound);
       }
       await sendVoicePayloadToAgent(mainAgent, payload);
     },
@@ -4270,15 +4274,15 @@ export function OfficeScreen({
     return map;
   }, [state.agents]);
   const openClawLiveStateText = useMemo(() => {
-    const lines = ["== LIVE OPENCLAW STATE =="];
+    const lines = [t2.debugConsole.liveStateHeader];
     if (state.agents.length === 0) {
-      lines.push("No agents loaded yet.");
+      lines.push(t2.debugConsole.noAgentsLoaded);
       return lines.join("\n");
     }
 
     for (const agent of state.agents) {
       lines.push("");
-      lines.push(`[${agent.agentId}] ${agent.name || "Agent"}`);
+      lines.push(`[${agent.agentId}] ${agent.name || t2.debugConsole.agentFallback}`);
       lines.push(
         `status=${agent.status} runId=${agent.runId ?? "-"} session=${agent.sessionKey}`,
       );
@@ -4348,28 +4352,28 @@ export function OfficeScreen({
       ? remoteOfficePresenceUrl.trim().length > 0
       : remoteOfficeGatewayUrl.trim().length > 0);
   const remoteOfficeStatusText = !remoteOfficeVisible
-    ? "Remote office disabled."
+    ? t2.remoteOffice.disabled
     : remoteOfficeError
       ? remoteOfficeError
       : !remoteOfficeLoaded
-        ? "Loading remote office."
+        ? t2.remoteOffice.loading
         : remoteOfficeAgents.length > 0
-          ? `${remoteOfficeAgents.length} agents visible.`
+          ? t2.remoteOffice.agentsVisible(String(remoteOfficeAgents.length))
           : remoteOfficeSourceKind === "openclaw_gateway"
-            ? "Connected to remote gateway. No agents visible yet."
+            ? t2.remoteOffice.connectedNoAgents
           : remoteOfficeTokenConfigured
-            ? "Connected. No agents visible yet."
-            : "No agents visible yet.";
+            ? t2.remoteOffice.connectedTokenNoAgents
+            : t2.remoteOffice.noAgentsVisible;
   const remoteMessagingAvailable =
     remoteOfficeSourceKind === "openclaw_gateway" &&
     remoteOfficeGatewayUrl.trim().length > 0;
   const remoteMessagingDisabledReason = remoteMessagingAvailable
     ? null
     : remoteOfficeSourceKind !== "openclaw_gateway"
-      ? "Remote messaging currently works only with the remote gateway source."
+      ? t2.remoteOffice.messagingOnlyGateway
       : remoteOfficeGatewayUrl.trim().length === 0
-      ? "Remote messaging requires a remote gateway URL in office settings."
-      : "Remote messaging is unavailable until the remote gateway is configured.";
+      ? t2.remoteOffice.messagingRequiresUrl
+      : t2.remoteOffice.messagingUnavailable;
   const normalizedOpenClawConsoleSearch = openClawConsoleSearch
     .trim()
     .toLowerCase();
@@ -4668,21 +4672,21 @@ export function OfficeScreen({
     status === "connected" && agentsLoaded && state.agents.length === 0;
   const emptyFleetMessage =
     state.error?.trim() ||
-    "Connected to the gateway, but no agents were loaded into the office.";
+    t2.emptyFleet.message;
 
   return (
     <main className="relative h-full w-full overflow-hidden bg-black">
       {showGatewayLoadingOverlay ? (
         <div
           className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-[#120a05]/76"
-          aria-label="Connecting to runtime"
+          aria-label={t2.connecting.ariaLabel}
           role="status"
         >
           <div className="rounded-xl border border-amber-700/45 bg-[#1a1008] px-8 py-6 shadow-2xl">
             <RunningAvatarLoader
               size={28}
               trackWidth={76}
-              label="Connecting to your runtime..."
+              label={t2.connecting.label}
               labelClassName="text-amber-100/80"
             />
           </div>
@@ -4903,7 +4907,7 @@ export function OfficeScreen({
               setKanbanInstallProgress({
                 active: true,
                 percent: 8,
-                message: "Starting task-manager installation.",
+                message: t2.taskManagerInstall.starting,
                 error: null,
               });
               void (async () => {
@@ -4923,7 +4927,7 @@ export function OfficeScreen({
                   setKanbanInstallProgress({
                     active: true,
                     percent: 100,
-                    message: "Refreshing task-manager state in Claw3D.",
+                    message: t2.taskManagerInstall.refreshing,
                     error: null,
                   });
                   setKanbanInstallPromptOpen(false);
@@ -4940,7 +4944,7 @@ export function OfficeScreen({
                     error:
                       error instanceof Error
                         ? error.message
-                        : "Failed to install task-manager.",
+                        : t2.taskManagerInstall.failed,
                   }));
                 }
               })();
@@ -4959,7 +4963,7 @@ export function OfficeScreen({
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-amber-200/80">
-                  Office fleet status
+                  {t2.emptyFleet.title}
                 </p>
                 <p className="mt-1 text-sm text-amber-50">{emptyFleetMessage}</p>
               </div>
@@ -4971,7 +4975,7 @@ export function OfficeScreen({
                     handleOpenCreateAgentWizard();
                   }}
                 >
-                  Add Agent
+                  {t2.emptyFleet.addAgent}
                 </button>
                 <button
                   type="button"
@@ -4980,7 +4984,7 @@ export function OfficeScreen({
                     handleOpenCompanyBuilder();
                   }}
                 >
-                  Build Company
+                  {t2.emptyFleet.buildCompany}
                 </button>
                 <button
                   type="button"
@@ -4989,7 +4993,7 @@ export function OfficeScreen({
                     void loadAgents({ forceSettings: true });
                   }}
                 >
-                  Retry
+                  {t2.emptyFleet.retry}
                 </button>
               </div>
             </div>
@@ -5001,7 +5005,7 @@ export function OfficeScreen({
         <div className="pointer-events-none fixed left-1/2 top-5 z-40 -translate-x-1/2 px-4">
           <div className="pointer-events-auto rounded-lg border border-red-400/30 bg-black/85 px-4 py-3 shadow-2xl backdrop-blur">
             <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-red-200/75">
-              Fleet mutation
+              {t2.emptyFleet.mutationTitle}
             </div>
             <div className="mt-1 text-sm text-red-50">{deleteAgentStatusLine}</div>
           </div>
@@ -5136,10 +5140,10 @@ export function OfficeScreen({
       {showOpenClawConsole ? (
         <section className="pointer-events-auto fixed bottom-3 left-3 z-30 flex w-[520px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded border border-cyan-500/25 bg-black/78 shadow-2xl backdrop-blur">
           <div className="flex items-center justify-between border-b border-cyan-500/15 px-3 py-2 font-mono text-[11px] uppercase tracking-[0.18em] text-cyan-200/80">
-            <span>Agent Event Console</span>
+            <span>{t2.eventConsole.title}</span>
             <div className="flex items-center gap-2">
               <span className="text-[10px] text-cyan-100/45">
-                agents {state.agents.length} | events{" "}
+                {t2.eventConsole.agentsLabel} {state.agents.length} | {t2.eventConsole.eventsLabel}{" "}
                 {filteredOpenClawLogEntries.length}/{openClawLogEntries.length}
               </span>
               <button
@@ -5150,24 +5154,24 @@ export function OfficeScreen({
                 className="rounded border border-cyan-500/20 px-2 py-0.5 text-[9px] text-cyan-100/70 transition-colors hover:border-cyan-400/45 hover:text-cyan-50"
               >
                 {openClawConsoleCopyStatus === "copied"
-                  ? "Copied"
+                  ? t2.eventConsole.copied
                   : openClawConsoleCopyStatus === "error"
-                    ? "Copy Failed"
-                    : "Copy JSON"}
+                    ? t2.eventConsole.copyFailed
+                    : t2.eventConsole.copyJson}
               </button>
               <button
                 type="button"
                 onClick={handleDownloadOpenClawConsoleJson}
                 className="rounded border border-cyan-500/20 px-2 py-0.5 text-[9px] text-cyan-100/70 transition-colors hover:border-cyan-400/45 hover:text-cyan-50"
               >
-                Download JSON
+                {t2.eventConsole.downloadJson}
               </button>
               <button
                 type="button"
                 onClick={handleClearOpenClawConsole}
                 className="rounded border border-cyan-500/20 px-2 py-0.5 text-[9px] text-cyan-100/70 transition-colors hover:border-cyan-400/45 hover:text-cyan-50"
               >
-                Clear
+                {t2.eventConsole.clear}
               </button>
               <button
                 type="button"
@@ -5176,7 +5180,7 @@ export function OfficeScreen({
                 }
                 className="rounded border border-cyan-500/20 px-2 py-0.5 text-[9px] text-cyan-100/70 transition-colors hover:border-cyan-400/45 hover:text-cyan-50"
               >
-                {openClawConsoleCollapsed ? "Expand" : "Minimize"}
+                {openClawConsoleCollapsed ? t2.eventConsole.expand : t2.eventConsole.minimize}
               </button>
             </div>
           </div>
@@ -5190,7 +5194,7 @@ export function OfficeScreen({
                   onChange={(event) =>
                     setOpenClawConsoleSearch(event.target.value)
                   }
-                  placeholder="Search logs, payloads, thinking, user text."
+                  placeholder={t2.eventConsole.searchPlaceholder}
                   className="min-w-0 flex-1 rounded border border-cyan-500/20 bg-black/35 px-2 py-1 text-[10px] normal-case tracking-normal text-cyan-50 placeholder:text-cyan-100/30 focus:border-cyan-400/40 focus:outline-none"
                 />
                 {openClawConsoleSearch ? (
@@ -5199,7 +5203,7 @@ export function OfficeScreen({
                     onClick={() => setOpenClawConsoleSearch("")}
                     className="rounded border border-cyan-500/20 px-2 py-1 text-[9px] uppercase tracking-[0.16em] text-cyan-100/70 transition-colors hover:border-cyan-400/45 hover:text-cyan-50"
                   >
-                    Reset
+                    {t2.eventConsole.reset}
                   </button>
                 ) : null}
               </div>
@@ -5207,7 +5211,7 @@ export function OfficeScreen({
             {openClawLiveStateMatchesSearch ? (
               <div className="rounded border border-cyan-500/10 bg-cyan-950/10 p-2">
                 <div className="mb-1 text-[9px] uppercase tracking-[0.16em] text-cyan-300/70">
-                  Live OpenClaw State
+                  {t2.eventConsole.liveStateTitle}
                 </div>
                 <pre className="whitespace-pre-wrap break-words text-cyan-100/80">
                   {renderOpenClawHighlightedText(
@@ -5218,17 +5222,17 @@ export function OfficeScreen({
               </div>
             ) : (
               <div className="rounded border border-cyan-500/10 bg-cyan-950/10 p-2 text-cyan-100/45">
-                Live OpenClaw state does not match the current search.
+                {t2.eventConsole.liveStateNoMatch}
               </div>
             )}
             <div className="text-[9px] uppercase tracking-[0.16em] text-cyan-300/70">
-              Raw OpenClaw Gateway Events
+              {t2.eventConsole.rawEventsTitle}
             </div>
             {filteredOpenClawLogEntries.length === 0 ? (
               <div className="rounded border border-cyan-500/10 bg-cyan-950/10 p-2 text-cyan-100/45">
                 {openClawLogEntries.length === 0
-                  ? "No OpenClaw gateway events received yet."
-                  : "No OpenClaw events match the current search."}
+                  ? t2.eventConsole.noEventsYet
+                  : t2.eventConsole.noEventsMatch}
               </div>
             ) : (
               filteredOpenClawLogEntries.map((entry) => {
@@ -5385,8 +5389,8 @@ export function OfficeScreen({
                 type="button"
                 onClick={() => setChatRosterCollapsed((current) => !current)}
                 className="mx-2 mt-2 inline-flex items-center justify-center rounded border border-white/10 bg-white/5 px-2 py-2 text-white/65 transition hover:border-white/20 hover:bg-white/10 hover:text-white"
-                aria-label={chatRosterCollapsed ? "Expand agent list" : "Collapse agent list"}
-                title={chatRosterCollapsed ? "Expand agent list" : "Collapse agent list"}
+                aria-label={chatRosterCollapsed ? t2.chatRoster.expandList : t2.chatRoster.collapseList}
+                title={chatRosterCollapsed ? t2.chatRoster.expandList : t2.chatRoster.collapseList}
               >
                 {chatRosterCollapsed ? (
                   <ChevronRight className="h-4 w-4" />
@@ -5418,7 +5422,7 @@ export function OfficeScreen({
                   </div>
                 ) : chatRosterEntries.length === 0 ? (
                   <div className="px-3 py-4 font-mono text-[11px] text-white/30">
-                    No agents.
+                    {t2.chatRoster.noAgents}
                   </div>
                 ) : (
                   chatRosterEntries.map((agent) => {
@@ -5443,11 +5447,11 @@ export function OfficeScreen({
                         </span>
                         {agent.kind === "remote" ? (
                           <span className="shrink-0 font-mono text-[9px] uppercase tracking-[0.14em] text-cyan-300/60">
-                            Remote
+                            {t2.chatRoster.remoteBadge}
                           </span>
                         ) : null}
                         <span className="sr-only">
-                          {agent.kind === "remote" ? "Remote agent" : "Local agent"}
+                          {agent.kind === "remote" ? t2.chatRoster.remoteAgent : t2.chatRoster.localAgent}
                         </span>
                       </button>
                     );
@@ -5587,12 +5591,12 @@ export function OfficeScreen({
           {chatOpen ? (
             <>
               <ChevronDown className="h-3.5 w-3.5" />
-              <span>HIDE CHAT</span>
+              <span>{t2.chatToggle.hideChat}</span>
             </>
           ) : (
             <>
               <MessageSquare className="h-3.5 w-3.5" />
-              <span>CHAT</span>
+              <span>{t2.chatToggle.chat}</span>
               {runningCount > 0 ? (
                 <span className="rounded bg-amber-500/20 px-1 text-[10px] text-amber-400">
                   {runningCount}
@@ -5625,20 +5629,20 @@ export function OfficeScreen({
             </div>
             <div className="flex flex-col">
               <span className="text-[10px] uppercase tracking-[0.18em] text-white/55">
-                Main agent
+                {t2.voice.mainAgentLabel}
               </span>
               <span className="text-[12px] font-medium text-white">
                 {mainVoiceError
                   ? mainVoiceError
                   : mainVoiceState === "recording"
-                    ? "Listening. Release Option to send."
+                    ? t2.voice.listening
                     : mainVoiceState === "transcribing"
-                      ? "Transcribing your voice note."
+                      ? t2.voice.transcribing
                       : mainVoiceState === "requesting"
-                        ? "Requesting microphone access."
+                        ? t2.voice.requestingMic
                         : !mainVoiceSupported
-                          ? "Voice shortcuts are not supported in this browser."
-                          : "Voice shortcut ready."}
+                          ? t2.voice.shortcutsUnsupported
+                          : t2.voice.shortcutReady}
               </span>
             </div>
           </div>
@@ -5647,12 +5651,12 @@ export function OfficeScreen({
 
       {debugEnabled ? (
         <section className="fixed bottom-3 right-3 z-50 max-h-[45vh] w-[560px] overflow-auto rounded border border-slate-700 bg-black/90 p-3 font-mono text-[11px] text-slate-100">
-          <div className="mb-2 font-semibold text-cyan-300">office debug</div>
+          <div className="mb-2 font-semibold text-cyan-300">{t2.debugConsole.title}</div>
           <div className="mb-2 text-slate-400">
             status: {status} | agents: {state.agents.length}
           </div>
           {debugRows.length === 0 ? (
-            <div className="text-slate-500">No debug data yet.</div>
+            <div className="text-slate-500">{t2.debugConsole.noData}</div>
           ) : (
             <div className="space-y-2">
               {debugRows.map((row) => (
@@ -5723,7 +5727,7 @@ export function OfficeScreen({
       <AgentCreateWizardModal
         key={`create-agent-${createAgentWizardNonce}`}
         open={createAgentWizardOpen}
-        suggestedName={`Agent ${state.agents.length + 1}`}
+        suggestedName={t2.suggestedAgentName(String(state.agents.length + 1))}
         busy={createAgentBusy}
         submitError={createAgentModalError}
         statusLine={createAgentStatusLine}

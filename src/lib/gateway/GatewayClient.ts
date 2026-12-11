@@ -26,6 +26,7 @@ import { resolveStudioProxyGatewayUrl } from "@/lib/gateway/proxy-url";
 import { ensureGatewayReloadModeHotForLocalStudio } from "@/lib/gateway/gatewayReloadMode";
 import { isLocalGatewayUrl } from "@/lib/gateway/local-gateway";
 import { GatewayResponseError } from "@/lib/gateway/errors";
+import { gatewayPtBR } from "@/lib/i18n/pt-BR";
 
 const gatewayDebugEnabled = process.env.NODE_ENV !== "production";
 
@@ -277,10 +278,10 @@ export class GatewayClient {
 
   async connect(options: GatewayConnectOptions) {
     if (!options.gatewayUrl.trim()) {
-      throw new Error("Gateway URL is required.");
+      throw new Error(gatewayPtBR.urlRequired);
     }
     if (this.client) {
-      throw new Error("Gateway is already connected or connecting.");
+      throw new Error(gatewayPtBR.alreadyConnected);
     }
 
     this.manualDisconnect = false;
@@ -349,11 +350,7 @@ export class GatewayClient {
         this.pendingConnect,
         new Promise<never>((_, reject) => {
           connectTimeoutId = window.setTimeout(() => {
-            reject(
-              new Error(
-                "Timed out connecting to the gateway. Check that it is running, or change the gateway address and try again."
-              )
-            );
+            reject(new Error(gatewayPtBR.connectTimeout));
           }, GATEWAY_CONNECT_TIMEOUT_MS);
         }),
       ]);
@@ -388,10 +385,10 @@ export class GatewayClient {
 
   async call<T = unknown>(method: string, params: unknown): Promise<T> {
     if (!method.trim()) {
-      throw new Error("Gateway method is required.");
+      throw new Error(gatewayPtBR.methodRequired);
     }
     if (!this.client || !this.client.connected) {
-      throw new Error("Gateway is not connected.");
+      throw new Error(gatewayPtBR.notConnected);
     }
 
     const payload = await this.client.request<T>(method, params);
@@ -492,7 +489,7 @@ export const syncGatewaySessionSettings = async ({
 }: SyncGatewaySessionSettingsParams) => {
   const key = sessionKey.trim();
   if (!key) {
-    throw new Error("Session key is required.");
+    throw new Error(gatewayPtBR.sessionKeyRequired);
   }
   const includeModel = model !== undefined;
   const includeThinkingLevel = thinkingLevel !== undefined;
@@ -506,7 +503,7 @@ export const syncGatewaySessionSettings = async ({
     !includeExecSecurity &&
     !includeExecAsk
   ) {
-    throw new Error("At least one session setting must be provided.");
+    throw new Error(gatewayPtBR.sessionSettingRequired);
   }
   const payload: SessionSettingsPatchPayload = { key };
   if (includeModel) {
@@ -527,20 +524,16 @@ export const syncGatewaySessionSettings = async ({
   return await client.call<GatewaySessionsPatchResult>("sessions.patch", payload);
 };
 
-const doctorFixHint =
-  "Run `npx openclaw doctor --fix` on the gateway host (or `pnpm openclaw doctor --fix` in a source checkout).";
+const doctorFixHint = gatewayPtBR.hints.doctorFix;
 
-const protocolMismatchHint =
-  "This gateway looks too old for Claw3D's protocol v3. Upgrade OpenClaw, use the Hermes adapter, or run `npm run demo-gateway` for a no-framework office demo.";
+const protocolMismatchHint = gatewayPtBR.hints.protocolMismatch;
 
-const tailscaleGatewayHint =
-  "If this is a remote OpenClaw/Tailscale gateway, confirm the Studio host can reach the `wss://...` address and approve the first device pairing on the gateway host with `openclaw devices approve --latest`.";
+const tailscaleGatewayHint = gatewayPtBR.hints.tailscale;
 
-const pairingRequiredHint =
-  "This gateway is asking for first-time device approval. Run `openclaw devices approve --latest` on the gateway host, then restart Claw3D and reconnect from this browser.";
+const pairingRequiredHint = gatewayPtBR.hints.pairingRequired;
 
 const requiresDeviceIdentityHint =
-  "This gateway rejected the client as a control UI without device identity. For remote OpenClaw/Tailscale connections, update to the latest Claw3D build and approve the device pairing on the gateway host.";
+  gatewayPtBR.hints.requiresDeviceIdentity;
 
 const isGatewayProtocolMismatchError = (error: GatewayResponseError) => {
   if (error.code.trim().toUpperCase() !== "INVALID_REQUEST") return false;
@@ -569,24 +562,24 @@ const isGatewayProtocolMismatchError = (error: GatewayResponseError) => {
 const formatGatewayError = (error: unknown) => {
   if (error instanceof GatewayResponseError) {
     if (isGatewayProtocolMismatchError(error)) {
-      return `Gateway error (${error.code}): ${error.message}. ${protocolMismatchHint}`;
+      return `${gatewayPtBR.errorPrefix(error.code, error.message)}. ${protocolMismatchHint}`;
     }
     if (error.code === "INVALID_REQUEST" && /invalid config/i.test(error.message)) {
-      return `Gateway error (${error.code}): ${error.message}. ${doctorFixHint}`;
+      return `${gatewayPtBR.errorPrefix(error.code, error.message)}. ${doctorFixHint}`;
     }
     if (error.code === "studio.upstream_timeout") {
-      return `Gateway error (${error.code}): ${error.message} ${tailscaleGatewayHint}`;
+      return `${gatewayPtBR.errorPrefix(error.code, error.message)} ${tailscaleGatewayHint}`;
     }
     if (error.code === "studio.upstream_rejected") {
       const lower = error.message.toLowerCase();
       if (lower.includes("pairing required")) {
-        return `Gateway error (${error.code}): ${error.message}. ${pairingRequiredHint}`;
+        return `${gatewayPtBR.errorPrefix(error.code, error.message)}. ${pairingRequiredHint}`;
       }
       if (lower.includes("device identity")) {
-        return `Gateway error (${error.code}): ${error.message}. ${requiresDeviceIdentityHint}`;
+        return `${gatewayPtBR.errorPrefix(error.code, error.message)}. ${requiresDeviceIdentityHint}`;
       }
     }
-    return `Gateway error (${error.code}): ${error.message}`;
+    return gatewayPtBR.errorPrefix(error.code, error.message);
   }
   if (error instanceof Error) {
     if (/timed out connecting to the gateway/i.test(error.message)) {
@@ -595,11 +588,11 @@ const formatGatewayError = (error: unknown) => {
       // without biasing toward a protocol mismatch — that is only one of
       // several possible root causes (network, origin allowlist, upstream
       // policy, credentials, nginx idle timeout, ...).
-      return `${error.message} Verify that the gateway is reachable at the configured URL, that origin and credentials meet the gateway's requirements, and (if testing locally with a self-built gateway) consider \`npm run demo-gateway\` to isolate the problem.`;
+      return `${error.message} ${gatewayPtBR.connectTimeoutHint}`;
     }
     return error.message;
   }
-  return "Unknown gateway error.";
+  return gatewayPtBR.unknownError;
 };
 
 export type GatewayConnectionState = {
@@ -818,7 +811,7 @@ export const useGatewayConnection = (
         setHasLastKnownGoodState(hasPersistedProfileForSelected);
       } catch (err) {
         if (!cancelled) {
-          const message = err instanceof Error ? err.message : "Failed to load gateway settings.";
+          const message = err instanceof Error ? err.message : gatewayPtBR.loadSettingsFailed;
           setError(message);
         }
       } finally {

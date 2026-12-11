@@ -967,3 +967,284 @@ export const atmImmersivePtBR = {
   },
   unknown: "desconhecido",
 };
+
+// Tradução pt-BR da tela principal do escritório (OfficeScreen.tsx, linhas 1–2900):
+// wizards de criação de agentes, company builder, toasts e mensagens de erro.
+// Tradução frase por frase, sem tradutor automático.
+// Nomes próprios ficam em inglês: Claw3D, OpenClaw, Discord, GitHub, Jira,
+// Spotify, Kanban, Tailscale, ElevenLabs, iPhone.
+export const officeScreenPtBR = {
+  mutationGuard: {
+    notConnected:
+      "Conecte-se ao gateway antes de alterar a frota do escritório.",
+    createBlockActive:
+      "Termine a criação do agente em andamento antes de iniciar outra alteração na frota.",
+    renameBlockActive:
+      "Termine a renomeação em andamento antes de alterar a frota do escritório.",
+    deleteBlockActive:
+      "Termine a exclusão em andamento antes de alterar a frota do escritório.",
+    busy: "A frota do escritório está ocupada no momento.",
+  },
+  companyBuilder: {
+    connectRuntimeFirst:
+      "Conecte-se a um runtime antes de usar o construtor de empresa.",
+    needAgentFirst:
+      "Crie ou carregue pelo menos um agente antes de usar as sugestões de IA.",
+    improvingBrief:
+      "Melhorando o resumo da sua empresa com o runtime conectado.",
+    failedImproveBrief: "Não foi possível melhorar o resumo da empresa.",
+    generatingPlan:
+      "Gerando a estrutura da sua empresa de IA com o runtime conectado.",
+    failedGeneratePlan: "Não foi possível gerar o plano da empresa.",
+    connectRuntimeBeforeCreate:
+      "Conecte-se a um runtime antes de criar a empresa.",
+    failedCreateCompany: "Não foi possível criar a empresa.",
+  },
+  agentStatus: {
+    waitingToCreate:
+      "Aguardando o término das execuções ativas antes de criar o novo agente.",
+    creating: (agentName: string) => `Criando ${agentName}.`,
+    waitingToDelete: (agentName: string) =>
+      `Aguardando o término das execuções ativas antes de excluir ${agentName}.`,
+    deleting: (agentName: string) => `Excluindo ${agentName}.`,
+  },
+  agentCreation: {
+    failedApplyPermissions: "Não foi possível aplicar as permissões padrão.",
+    createdButPermissionsFailed: (message: string) =>
+      `Agente criado, mas não foi possível aplicar as permissões padrão: ${message}`,
+    savedButRenameFailed:
+      "Os arquivos do assistente foram salvos, mas não foi possível renomear o agente ativo.",
+    failedFinish: "Não foi possível concluir a criação do agente.",
+    timedOut: "A criação do agente expirou.",
+  },
+  deleteAgent: {
+    confirm: (name: string) =>
+      `Excluir ${name}? Isso remove o registro do agente do OpenClaw e limpa suas automações agendadas. O Claw3D não vai tocar nos arquivos do workspace.`,
+    label: (name: string) => `Excluir ${name}`,
+  },
+  feed: {
+    agentFallback: "Agente",
+    startedWorking: "começou a trabalhar",
+    wentIdle: "ficou ocioso",
+  },
+};
+
+// Passo 3 (2026-12-11) — Mensagens do gateway voltadas ao usuário (GatewayClient.ts, errors.ts).
+// As mensagens vindas do próprio gateway/servidor (${message}) ficam em inglês:
+// são texto do servidor, não da interface.
+export const gatewayPtBR = {
+  urlRequired: "A URL do gateway é obrigatória.",
+  alreadyConnected: "O gateway já está conectado ou conectando.",
+  connectTimeout:
+    "Tempo esgotado ao conectar ao gateway. Verifique se ele está em execução ou altere o endereço do gateway e tente novamente.",
+  connectTimeoutHint:
+    "Verifique se o gateway está acessível na URL configurada, se a origem e as credenciais atendem aos requisitos do gateway e (se estiver testando localmente com um gateway compilado por você) considere `npm run demo-gateway` para isolar o problema.",
+  methodRequired: "O método do gateway é obrigatório.",
+  notConnected: "O gateway não está conectado.",
+  sessionKeyRequired: "A chave da sessão é obrigatória.",
+  sessionSettingRequired:
+    "É preciso informar ao menos uma configuração de sessão.",
+  loadSettingsFailed: "Falha ao carregar as configurações do gateway.",
+  unknownError: "Erro desconhecido do gateway.",
+  requestFailed: "Falha na solicitação ao gateway.",
+  errorPrefix: (code: string, message: string) =>
+    `Erro do gateway (${code}): ${message}`,
+  hints: {
+    doctorFix:
+      "Execute `npx openclaw doctor --fix` no host do gateway (ou `pnpm openclaw doctor --fix` em uma cópia do código-fonte).",
+    protocolMismatch:
+      "Este gateway parece antigo demais para o protocolo v3 do Claw3D. Atualize o OpenClaw, use o adaptador Hermes ou execute `npm run demo-gateway` para uma demonstração do escritório sem framework.",
+    tailscale:
+      "Se este for um gateway OpenClaw/Tailscale remoto, confirme se o host do Studio consegue acessar o endereço `wss://...` e aprove o primeiro pareamento de dispositivo no host do gateway com `openclaw devices approve --latest`.",
+    pairingRequired:
+      "Este gateway está pedindo a aprovação do dispositivo pela primeira vez. Execute `openclaw devices approve --latest` no host do gateway, reinicie o Claw3D e reconecte a partir deste navegador.",
+    requiresDeviceIdentity:
+      "Este gateway rejeitou o cliente como interface de controle sem identidade de dispositivo. Para conexões remotas OpenClaw/Tailscale, atualize para a versão mais recente do Claw3D e aprove o pareamento do dispositivo no host do gateway.",
+  },
+};
+
+// Passo 3 (2026-12-11) — Linha de transcrição do manipulador de eventos do gateway.
+export const gatewayRuntimeEventPtBR = {
+  runAborted: "Execução interrompida.",
+};
+
+// Passo 3 (2026-12-11) — Hook useOfficeSkillsMarketplace (mensagens de erro/toast).
+export const skillsMarketplaceHookPtBR = {
+  loadFailed: "Falha ao carregar os dados do mercado de skills.",
+  runtimeNoSkillManagement:
+    "Este ambiente não expõe o gerenciamento de skills.",
+  selectAgentBeforeManaging:
+    "Selecione um agente antes de gerenciar as skills do mercado.",
+  updateFailed: "Falha ao atualizar a skill.",
+  selectedAgentFallback: "o agente selecionado",
+  mainAgentFallback: "o agente principal",
+  enabledForAgent: (skillName: string, agentName: string) =>
+    `${skillName} ativada para ${agentName}.`,
+  removedFromAgent: (skillName: string, agentName: string) =>
+    `${skillName} removida de ${agentName}.`,
+  noGuidedInstall: (skillName: string) =>
+    `Nenhuma instalação guiada está disponível para ${skillName}.`,
+  dependenciesInstalled: (skillName: string) =>
+    `Dependências de ${skillName} instaladas.`,
+  noPackagedSkill: (skillKey: string) =>
+    `Nenhuma skill empacotada do mercado foi encontrada para ${skillKey}.`,
+  thatEntryFallback: "essa entrada",
+  packagedInstalled: (skillName: string) =>
+    `${skillName} instalada no workspace selecionado. Ative-a para o agente na aba CLAW3D.`,
+  selectAgentBeforeInstalling:
+    "Selecione um agente antes de instalar skills do mercado.",
+  installFailed: "Falha ao instalar e ativar a skill.",
+  progress: {
+    preparing: "Preparando a instalação da skill no workspace.",
+    installingTaskManager: "Instalando o task-manager no workspace.",
+    enablingForGateway: "Ativando o task-manager neste gateway.",
+    enablingForMainAgent: "Ativando o task-manager para o agente principal.",
+    refreshing: "Atualizando o estado das skills no Claw3D.",
+    installedAndEnabled: "Task-manager instalado e ativado.",
+  },
+  installedAndEnabledFor: (skillName: string, agentName: string) =>
+    `${skillName} instalada e ativada para ${agentName}.`,
+  skillEnabledForGateway: "Skill ativada neste gateway.",
+  skillDisabledForGateway: "Skill desativada neste gateway.",
+  removedFromGatewayFiles: (skillName: string) =>
+    `${skillName} removida dos arquivos do gateway.`,
+};
+
+// Passo 3 (2026-12-11) — Rótulos das coleções do mercado de skills.
+// "Skill" é termo técnico do OpenClaw e fica em inglês.
+export const marketplaceLabelsPtBR = {
+  featured: "Em destaque",
+  claw3d: "Claw3D",
+  installed: "Instaladas",
+  "setup-required": "Precisa de configuração",
+  "built-in": "Skills integradas",
+  workspace: "Skills do workspace",
+  extra: "Skills extras",
+  other: "Outras skills",
+} as const;
+
+// Passo 3 (2026-12-11) — formatRelativeTime da tela GitHub imersiva.
+export const githubUtilsPtBR = {
+  unknownUpdate: "Atualização desconhecida",
+  justNow: "Atualizado agora mesmo",
+  minutesAgo: (n: number) => `Atualizado há ${n}m`,
+  hoursAgo: (n: number) => `Atualizado há ${n}h`,
+  daysAgo: (n: number) => `Atualizado há ${n}d`,
+};
+
+// Passo 3 (2026-12-11) — Descrições do catálogo de vozes ElevenLabs.
+// Os nomes das vozes (Rachel, Bella, Elli, Antoni, Josh, Adam) são nomes
+// próprios e ficam em inglês; os IDs de voz nunca mudam.
+export const voicesPtBR = {
+  rachel: "Equilibrada e coloquial.",
+  bella: "Acolhedora e simpática.",
+  elli: "Clara e animada.",
+  antoni: "Calma e profissional.",
+  josh: "Firme e confiante.",
+  adam: "Profunda e autoritária.",
+} as const;
+
+// Passo 3 (2026-12-11) — OfficeScreen, segunda metade (linhas 2900–5753).
+export const officeScreenPtBR2 = {
+  remoteMessage: {
+    failedToDeliver: "Falha ao entregar a mensagem ao escritório remoto.",
+    delivered: "Entregue ao agente remoto.",
+    deliveryFailed: (message: string) => `Falha na entrega: ${message}`,
+  },
+  remoteHandoff: {
+    failedToDeliver: "Falha ao entregar a transferência remota.",
+    delivered: "Transferência entregue ao agente remoto.",
+    failed: (message: string) => `Falha na transferência: ${message}`,
+    tooLong: (max: string) =>
+      `A transferência remota deve ter no máximo ${max} caracteres.`,
+  },
+  voice: {
+    failedToTranscribe: "Falha ao transcrever a entrada de voz.",
+    emptyTranscript: "O OpenClaw retornou uma transcrição vazia.",
+    targetAgentNotFound: "Agente de destino não encontrado.",
+    selectAgentFirst: "Selecione um agente antes de usar o push-to-talk.",
+    mainAgentNotFound: "Agente principal não encontrado.",
+    mainAgentLabel: "Agente principal",
+    listening: "Ouvindo. Solte Option para enviar.",
+    transcribing: "Transcrevendo sua mensagem de voz.",
+    requestingMic: "Solicitando acesso ao microfone.",
+    shortcutsUnsupported:
+      "Atalhos de voz não são suportados neste navegador.",
+    shortcutReady: "Atalho de voz pronto.",
+  },
+  debugConsole: {
+    liveStateHeader: "== ESTADO AO VIVO DO OPENCLAW ==",
+    noAgentsLoaded: "Nenhum agente carregado ainda.",
+    agentFallback: "Agente",
+    title: "depuração do escritório",
+    noData: "Ainda não há dados de depuração.",
+  },
+  remoteOffice: {
+    disabled: "Escritório remoto desativado.",
+    loading: "Carregando escritório remoto.",
+    agentsVisible: (count: string) => `${count} agentes visíveis.`,
+    connectedNoAgents:
+      "Conectado ao gateway remoto. Nenhum agente visível ainda.",
+    connectedTokenNoAgents: "Conectado. Nenhum agente visível ainda.",
+    noAgentsVisible: "Nenhum agente visível ainda.",
+    messagingOnlyGateway:
+      "A mensagem remota atualmente funciona apenas com a fonte do gateway remoto.",
+    messagingRequiresUrl:
+      "A mensagem remota requer uma URL de gateway remoto nas configurações do escritório.",
+    messagingUnavailable:
+      "A mensagem remota está indisponível até que o gateway remoto seja configurado.",
+  },
+  emptyFleet: {
+    message:
+      "Conectado ao gateway, mas nenhum agente foi carregado no escritório.",
+    title: "Status da frota do escritório",
+    addAgent: "Adicionar agente",
+    buildCompany: "Criar empresa",
+    retry: "Tentar novamente",
+    mutationTitle: "Alteração na frota",
+  },
+  connecting: {
+    ariaLabel: "Conectando ao runtime",
+    label: "Conectando ao seu runtime...",
+  },
+  taskManagerInstall: {
+    starting: "Iniciando a instalação do task-manager.",
+    refreshing: "Atualizando o estado do task-manager no Claw3D.",
+    failed: "Falha ao instalar o task-manager.",
+  },
+  eventConsole: {
+    title: "Console de eventos dos agentes",
+    agentsLabel: "agentes",
+    eventsLabel: "eventos",
+    copied: "Copiado",
+    copyFailed: "Falha ao copiar",
+    copyJson: "Copiar JSON",
+    downloadJson: "Baixar JSON",
+    clear: "Limpar",
+    expand: "Expandir",
+    minimize: "Minimizar",
+    searchPlaceholder:
+      "Pesquisar registros, payloads, raciocínio, texto do usuário.",
+    reset: "Redefinir",
+    liveStateTitle: "Estado ao vivo do OpenClaw",
+    liveStateNoMatch:
+      "O estado ao vivo do OpenClaw não corresponde à pesquisa atual.",
+    rawEventsTitle: "Eventos brutos do gateway OpenClaw",
+    noEventsYet: "Ainda não há eventos do gateway OpenClaw recebidos.",
+    noEventsMatch:
+      "Nenhum evento do OpenClaw corresponde à pesquisa atual.",
+  },
+  chatRoster: {
+    expandList: "Expandir lista de agentes",
+    collapseList: "Recolher lista de agentes",
+    noAgents: "Nenhum agente.",
+    remoteBadge: "Remoto",
+    remoteAgent: "Agente remoto",
+    localAgent: "Agente local",
+  },
+  chatToggle: {
+    hideChat: "OCULTAR CHAT",
+    chat: "CHAT",
+  },
+  suggestedAgentName: (index: string) => `Agente ${index}`,
+};

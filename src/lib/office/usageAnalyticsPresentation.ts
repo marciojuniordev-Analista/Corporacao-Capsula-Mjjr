@@ -14,7 +14,9 @@ export const getDefaultUsageAnalyticsRange = () => {
 
 export const formatCurrency = (value: number | null | undefined) => {
   const amount = value ?? 0;
-  return new Intl.NumberFormat("en-US", {
+  // Os valores são custos em USD (os rótulos dizem "USD"); só a formatação
+  // numérica passa a pt-BR, a moeda continua USD para não trocar o símbolo.
+  return new Intl.NumberFormat("pt-BR", {
     style: "currency",
     currency: "USD",
     minimumFractionDigits: amount < 10 ? 2 : 0,
@@ -23,4 +25,4 @@ export const formatCurrency = (value: number | null | undefined) => {
 };
 
 export const formatNumber = (value: number | null | undefined) =>
-  new Intl.NumberFormat("en-US").format(value ?? 0);
+  new Intl.NumberFormat("pt-BR").format(value ?? 0);

@@ -27,6 +27,7 @@ import {
   isSameSessionKey,
   parseAgentIdFromSessionKey,
 } from "@/lib/gateway/GatewayClient";
+import { gatewayRuntimeEventPtBR } from "@/lib/i18n/pt-BR";
 import { normalizeAssistantDisplayText } from "@/lib/text/assistantText";
 import {
   extractText,
@@ -201,7 +202,7 @@ export function createGatewayRuntimeEventHandler(
           deps.dispatch({
             type: "appendOutput",
             agentId: effect.agentId,
-            line: "Run aborted.",
+            line: gatewayRuntimeEventPtBR.runAborted,
             transcript: {
               source: "runtime-chat",
               runId: effect.runId,

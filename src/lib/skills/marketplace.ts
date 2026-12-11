@@ -7,6 +7,7 @@ import {
   type SkillReadinessState,
 } from "@/lib/skills/presentation";
 import { getPackagedSkillBySkillKey } from "@/lib/skills/catalog";
+import { marketplaceLabelsPtBR } from "@/lib/i18n/pt-BR";
 import type { SkillStatusEntry } from "@/lib/skills/types";
 
 export type SkillMarketplaceCollectionId =
@@ -262,14 +263,14 @@ export const buildSkillMarketplaceCollections = (
     .filter((entry) => entry.metadata.featured)
     .slice(0, 6);
   if (featured.length > 0) {
-    collections.push({ id: "featured", label: "Featured", entries: featured });
+    collections.push({ id: "featured", label: marketplaceLabelsPtBR.featured, entries: featured });
   }
 
   const claw3d = entries.filter((entry) =>
     getPackagedSkillBySkillKey(entry.skill.skillKey),
   );
   if (claw3d.length > 0) {
-    collections.push({ id: "claw3d", label: "Claw3D", entries: claw3d });
+    collections.push({ id: "claw3d", label: marketplaceLabelsPtBR.claw3d, entries: claw3d });
   }
 
   const installed = entries.filter(
@@ -278,7 +279,7 @@ export const buildSkillMarketplaceCollections = (
   if (installed.length > 0) {
     collections.push({
       id: "installed",
-      label: "Installed",
+      label: marketplaceLabelsPtBR.installed,
       entries: installed,
     });
   }
@@ -289,7 +290,7 @@ export const buildSkillMarketplaceCollections = (
   if (setupRequired.length > 0) {
     collections.push({
       id: "setup-required",
-      label: "Needs setup",
+      label: marketplaceLabelsPtBR["setup-required"],
       entries: setupRequired,
     });
   }
@@ -305,7 +306,7 @@ export const buildSkillMarketplaceCollections = (
         : "installed";
     collections.push({
       id: groupId,
-      label: group.label,
+      label: marketplaceLabelsPtBR[groupId],
       entries: groupEntries,
     });
   }
