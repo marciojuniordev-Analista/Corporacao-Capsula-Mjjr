@@ -245,7 +245,38 @@ async function main() {
   assert.strictEqual(abortRes.payload.aborted, false);
   console.log("ok WS chat.abort: ok, aborted false (sem streaming na ponte)");
 
-  const unknownRes = await ask("10", "metodo.inexistente");
+  // skills.status: o Kanban só abre quando task-manager volta elegível.
+  const skillsRes = await ask("10", "skills.status", { agentId: "analista" });
+  assert.strictEqual(skillsRes.ok, true);
+  assert.strictEqual(skillsRes.payload.skills.length, 3);
+  const taskManager = skillsRes.payload.skills.find((s) => s.skillKey === "task-manager");
+  assert.ok(taskManager, "skills.status precisa listar task-manager");
+  assert.strictEqual(taskManager.eligible, true);
+  assert.strictEqual(taskManager.disabled, false);
+  const soundclaw = skillsRes.payload.skills.find((s) => s.skillKey === "soundclaw");
+  assert.strictEqual(soundclaw.eligible, false);
+  console.log("ok WS skills.status: task-manager elegível, soundclaw não");
+
+  // skills.install: task-manager já vem embutida; skill desconhecida erra.
+  const installRes = await ask("11", "skills.install", { name: "task-manager", installId: "builtin" });
+  assert.strictEqual(installRes.ok, true);
+  assert.strictEqual(installRes.payload.code, 0);
+  console.log("ok WS skills.install task-manager: ok, sem download");
+
+  const installUnknown = await ask("12", "skills.install", { name: "skill-que-nao-existe", installId: "x" });
+  assert.strictEqual(installUnknown.ok, false);
+  assert.strictEqual(installUnknown.error.code, "unknown_skill");
+  console.log("ok WS skills.install desconhecida -> erro unknown_skill");
+
+  // skills.update guarda o estado; o status continua elegível (capacidade).
+  const updateRes = await ask("13", "skills.update", { skillKey: "task-manager", enabled: false });
+  assert.strictEqual(updateRes.ok, true);
+  assert.strictEqual(updateRes.payload.config.enabled, false);
+  const skillsAfter = await ask("14", "skills.status", { agentId: "analista" });
+  assert.strictEqual(skillsAfter.payload.skills.find((s) => s.skillKey === "task-manager").eligible, true);
+  console.log("ok WS skills.update: estado guardado, task-manager segue elegível");
+
+  const unknownRes = await ask("15", "metodo.inexistente");
   assert.strictEqual(unknownRes.ok, false);
   assert.strictEqual(unknownRes.error.code, "unknown_method");
   console.log("ok WS método desconhecido -> erro unknown_method");

@@ -54,10 +54,11 @@ const MODEL_ID = "milles";
 
 // ---------------------------------------------------------------------------
 // Persistência (arquivo JSON, sem banco). Estado: { tasks: [], sessions: {},
-// sessionSettings: {} }
+// sessionSettings: {}, skills: {} }
 // sessions: { "agent:<id>:main": { messages: [{role, text, timestamp}] } }
 // sessionSettings: { "agent:<id>:main": { model, thinkingLevel, execHost,
 //   execSecurity, execAsk } } — o que o Studio sincroniza via sessions.patch.
+// skills: { "<skillKey>": { enabled: boolean } } — estado de skills.update.
 // ---------------------------------------------------------------------------
 function loadState() {
   try {
@@ -67,12 +68,15 @@ function loadState() {
       if (!parsed.sessionSettings || typeof parsed.sessionSettings !== "object") {
         parsed.sessionSettings = {};
       }
+      if (!parsed.skills || typeof parsed.skills !== "object") {
+        parsed.skills = {};
+      }
       return parsed;
     }
   } catch {
     // arquivo ausente ou inválido: começa vazio
   }
-  return { tasks: [], sessions: {}, sessionSettings: {} };
+  return { tasks: [], sessions: {}, sessionSettings: {}, skills: {} };
 }
 
 function saveState(state) {
@@ -223,6 +227,68 @@ function handleChatCompletions(body) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Skills. O Studio só abre o Kanban quando skills.status traz a skill
+// task-manager como elegível (pronta). A ponte não baixa pacotes OpenClaw:
+// o gerenciamento de tarefas dela É o task-manager — chat.send captura
+// pedidos como tarefas persistentes e os eventos agent.activity mantêm o
+// quadro Kanban sincronizado. Por isso task-manager nasce elegível aqui,
+// embutida na ponte; todo-board e soundclaw não existem na ponte e voltam
+// como não elegíveis, honestamente.
+// ---------------------------------------------------------------------------
+const EMPTY_REQUIREMENTS = { bins: [], anyBins: [], env: [], config: [], os: [] };
+
+const BRIDGE_SKILLS = [
+  {
+    skillKey: "task-manager",
+    name: "task-manager",
+    description: "Capture actionable requests as persistent tasks and keep a shared Kanban task store in sync.",
+    eligible: true,
+  },
+  {
+    skillKey: "todo-board",
+    name: "todo",
+    description: "Maintain a shared workspace TODO list with blocked tasks.",
+    eligible: false,
+  },
+  {
+    skillKey: "soundclaw",
+    name: "soundclaw",
+    description: "Control Spotify playback, search music, and return shareable music links.",
+    eligible: false,
+  },
+];
+
+function skillStatusEntry(def) {
+  const stored = state.skills[def.skillKey] || {};
+  return {
+    name: def.name,
+    description: def.description,
+    source: "milles-builtin",
+    bundled: def.skillKey === "task-manager",
+    filePath: "",
+    baseDir: "",
+    skillKey: def.skillKey,
+    always: false,
+    disabled: false,
+    blockedByAllowlist: false,
+    eligible: def.eligible,
+    requirements: { ...EMPTY_REQUIREMENTS },
+    missing: { ...EMPTY_REQUIREMENTS },
+    configChecks: [],
+    install: [],
+    ...(stored.enabled !== undefined ? { enabled: stored.enabled } : {}),
+  };
+}
+
+function skillsStatusPayload() {
+  return {
+    workspaceDir: "/capsula",
+    managedSkillsDir: "/capsula/skills",
+    skills: BRIDGE_SKILLS.map(skillStatusEntry),
+  };
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://localhost");
   const pathname = url.pathname;
@@ -282,7 +348,7 @@ const server = http.createServer(async (req, res) => {
 // Gateway WS mínimo (protocolo de frames do Claw3D).
 // Métodos: connect, status, agents.list, sessions.list, sessions.preview,
 // chat.history, models.list, agent.wait, wake, sessions.patch, chat.send,
-// sessions.reset, chat.abort.
+// sessions.reset, chat.abort, skills.status, skills.install, skills.update.
 // ---------------------------------------------------------------------------
 const wss = new WebSocketServer({ server });
 
@@ -321,6 +387,9 @@ function handleGatewayReq(frame) {
             "chat.send",
             "chat.history",
             "chat.abort",
+            "skills.status",
+            "skills.install",
+            "skills.update",
             "models.list",
             "agent.wait",
             "wake",
@@ -444,6 +513,34 @@ function handleGatewayReq(frame) {
       // para interromper. Responde ok com aborted:false, honestamente.
       const sessionKey = typeof p.sessionKey === "string" ? p.sessionKey.trim() : "";
       return resOk(id, { ok: true, aborted: false, sessionKey });
+    }
+    case "skills.status": {
+      return resOk(id, skillsStatusPayload());
+    }
+    case "skills.install": {
+      const name = typeof p.name === "string" ? p.name.trim().toLowerCase() : "";
+      if (name === "task-manager") {
+        // Já embutida na ponte: não há nada para baixar. Registra como
+        // habilitada e confirma, para o fluxo de instalação não travar.
+        state.skills["task-manager"] = { ...(state.skills["task-manager"] || {}), enabled: true };
+        saveState(state);
+        return resOk(id, {
+          ok: true,
+          message: "task-manager já vem embutida na ponte Milles: nenhum download necessário.",
+          stdout: "",
+          stderr: "",
+          code: 0,
+        });
+      }
+      return resErr(id, "unknown_skill", `Skill desconhecida na ponte: ${String(p.name || "")}`);
+    }
+    case "skills.update": {
+      const skillKey = typeof p.skillKey === "string" ? p.skillKey.trim() : "";
+      if (!skillKey) return resErr(id, "bad_request", "skills.update precisa de skillKey.");
+      const enabled = p.enabled === undefined ? true : Boolean(p.enabled);
+      state.skills[skillKey] = { ...(state.skills[skillKey] || {}), enabled };
+      saveState(state);
+      return resOk(id, { ok: true, skillKey, config: { enabled } });
     }
     case "wake":
       return resOk(id, { ok: true });
