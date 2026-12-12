@@ -53,20 +53,26 @@ const AGENT_IDS = new Set(AGENTS.map((a) => a.id));
 const MODEL_ID = "milles";
 
 // ---------------------------------------------------------------------------
-// Persistência (arquivo JSON, sem banco). Estado: { tasks: [], sessions: {} }
+// Persistência (arquivo JSON, sem banco). Estado: { tasks: [], sessions: {},
+// sessionSettings: {} }
 // sessions: { "agent:<id>:main": { messages: [{role, text, timestamp}] } }
+// sessionSettings: { "agent:<id>:main": { model, thinkingLevel, execHost,
+//   execSecurity, execAsk } } — o que o Studio sincroniza via sessions.patch.
 // ---------------------------------------------------------------------------
 function loadState() {
   try {
     const raw = fs.readFileSync(QUEUE_FILE, "utf8");
     const parsed = JSON.parse(raw);
     if (parsed && Array.isArray(parsed.tasks) && parsed.sessions && typeof parsed.sessions === "object") {
+      if (!parsed.sessionSettings || typeof parsed.sessionSettings !== "object") {
+        parsed.sessionSettings = {};
+      }
       return parsed;
     }
   } catch {
     // arquivo ausente ou inválido: começa vazio
   }
-  return { tasks: [], sessions: {} };
+  return { tasks: [], sessions: {}, sessionSettings: {} };
 }
 
 function saveState(state) {
@@ -158,6 +164,34 @@ function registryPayload() {
   };
 }
 
+function queueTask(agentId, sessionKey, userText, idempotencyKey, messages) {
+  const agent = AGENTS.find((a) => a.id === agentId) || AGENTS[0];
+  const task = {
+    id: randomUUID().replace(/-/g, "").slice(0, 12),
+    agentId: agent.id,
+    sessionKey,
+    status: "queued",
+    messages: Array.isArray(messages) && messages.length > 0
+      ? messages.map((m) => ({ role: m.role, content: String(m.content ?? "") }))
+      : [{ role: "user", content: userText }],
+    result: null,
+    receipt: null,
+    idempotencyKey: typeof idempotencyKey === "string" && idempotencyKey.trim() ? idempotencyKey.trim() : null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const receipt =
+    `Anotado. Registrei sua mensagem como tarefa #${task.id} para ${agent.name} (${agent.role}). ` +
+    `A execução é assíncrona: assim que terminar, o resultado aparece no painel do escritório.`;
+  task.receipt = receipt;
+  state.tasks.push(task);
+  appendSessionMessage(sessionKey, "user", userText);
+  appendSessionMessage(sessionKey, "assistant", receipt);
+  saveState(state);
+  broadcastEvent("agent.activity", { agentId: agent.id, status: "working", taskId: task.id, text: `Tarefa #${task.id} registrada para ${agent.name}.` });
+  return { task, receipt };
+}
+
 function handleChatCompletions(body) {
   const messages = Array.isArray(body?.messages) ? body.messages : [];
   const lastUser = [...messages].reverse().find((m) => m && m.role === "user" && typeof m.content === "string" && m.content.trim());
@@ -167,7 +201,6 @@ function handleChatCompletions(body) {
   const lane = typeof body?.lane === "string" ? body.lane.trim() : "";
   const role = typeof body?.role === "string" ? body.role.trim() : "";
   const agentId = AGENT_IDS.has(lane) ? lane : AGENT_IDS.has(role) ? role : "coordenador";
-  const agent = AGENTS.find((a) => a.id === agentId);
   const sessionKey =
     typeof body?.conversation_id === "string" && body.conversation_id.startsWith("agent:")
       ? body.conversation_id
@@ -175,24 +208,7 @@ function handleChatCompletions(body) {
         ? body.session_id
         : sessionKeyFor(agentId);
 
-  const task = {
-    id: randomUUID().replace(/-/g, "").slice(0, 12),
-    agentId,
-    sessionKey,
-    status: "queued",
-    messages: messages.map((m) => ({ role: m.role, content: String(m.content ?? "") })),
-    result: null,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-  state.tasks.push(task);
-  appendSessionMessage(sessionKey, "user", lastUser.content.trim());
-  const receipt =
-    `Anotado. Registrei sua mensagem como tarefa #${task.id} para ${agent.name} (${agent.role}). ` +
-    `A execução é assíncrona: assim que terminar, o resultado aparece no painel do escritório.`;
-  appendSessionMessage(sessionKey, "assistant", receipt);
-  saveState(state);
-  broadcastEvent("agent.activity", { agentId, status: "working", taskId: task.id, text: `Tarefa #${task.id} registrada para ${agent.name}.` });
+  const { task, receipt } = queueTask(agentId, sessionKey, lastUser.content.trim(), null, messages);
 
   return {
     status: 200,
@@ -264,8 +280,9 @@ const server = http.createServer(async (req, res) => {
 
 // ---------------------------------------------------------------------------
 // Gateway WS mínimo (protocolo de frames do Claw3D).
-// Métodos: status, agents.list, sessions.list, sessions.preview,
-// chat.history, models.list, agent.wait, wake.
+// Métodos: connect, status, agents.list, sessions.list, sessions.preview,
+// chat.history, models.list, agent.wait, wake, sessions.patch, chat.send,
+// sessions.reset, chat.abort.
 // ---------------------------------------------------------------------------
 const wss = new WebSocketServer({ server });
 
@@ -299,7 +316,11 @@ function handleGatewayReq(frame) {
             "agents.list",
             "sessions.list",
             "sessions.preview",
+            "sessions.patch",
+            "sessions.reset",
+            "chat.send",
             "chat.history",
+            "chat.abort",
             "models.list",
             "agent.wait",
             "wake",
@@ -345,6 +366,84 @@ function handleGatewayReq(frame) {
       const runId = typeof p.runId === "string" ? p.runId : "";
       const running = runId ? state.tasks.some((t) => t.id === runId && (t.status === "queued" || t.status === "working")) : false;
       return resOk(id, { status: running ? "running" : "done" });
+    }
+    case "sessions.patch": {
+      // O Studio sincroniza as configurações da sessão antes do primeiro
+      // envio (modelo, thinkingLevel, execHost, execSecurity, execAsk).
+      // Guarda de verdade em state.sessionSettings e confirma.
+      const key = typeof p.key === "string" ? p.key.trim() : "";
+      if (!key) return resErr(id, "bad_request", "sessions.patch precisa de key.");
+      const prev = state.sessionSettings[key] || {};
+      const next = { ...prev };
+      for (const field of ["model", "thinkingLevel", "execHost", "execSecurity", "execAsk"]) {
+        if (p[field] !== undefined) next[field] = p[field];
+      }
+      state.sessionSettings[key] = next;
+      saveState(state);
+      return resOk(id, {
+        ok: true,
+        key,
+        entry: { thinkingLevel: next.thinkingLevel ?? null },
+        resolved: next.model ? { model: next.model } : undefined,
+      });
+    }
+    case "chat.send": {
+      // Envio de mensagem do chat do Studio: vira tarefa enfileirada (o
+      // mesmo caminho do POST /v1/chat/completions) e responde na hora com
+      // o recibo verdadeiro — o Studio o exibe como resposta imediata.
+      const sessionKey = typeof p.sessionKey === "string" ? p.sessionKey.trim() : "";
+      if (!sessionKey) return resErr(id, "bad_request", "chat.send precisa de sessionKey.");
+      const rawMessage = p.message;
+      let userText = "";
+      if (typeof rawMessage === "string") userText = rawMessage.trim();
+      else if (rawMessage && typeof rawMessage === "object") {
+        for (const field of ["text", "content", "message"]) {
+          if (typeof rawMessage[field] === "string" && rawMessage[field].trim()) {
+            userText = rawMessage[field].trim();
+            break;
+          }
+        }
+      }
+      if (!userText) return resErr(id, "bad_request", "chat.send precisa de message com texto.");
+      const agentMatch = /^agent:([^:]+):/.exec(sessionKey);
+      const agentId = agentMatch && AGENT_IDS.has(agentMatch[1]) ? agentMatch[1] : "coordenador";
+      const idempotencyKey = typeof p.idempotencyKey === "string" ? p.idempotencyKey.trim() : "";
+      if (idempotencyKey) {
+        const existing = state.tasks.find((t) => t.idempotencyKey === idempotencyKey);
+        if (existing) {
+          // Reenvio com a mesma chave: não duplica a tarefa, devolve o
+          // recibo da primeira.
+          return resOk(id, {
+            text: existing.receipt || "",
+            status: "done",
+            runId: existing.id,
+            taskId: existing.id,
+            sessionKey,
+            duplicate: true,
+          });
+        }
+      }
+      const { task, receipt } = queueTask(agentId, sessionKey, userText, idempotencyKey || null);
+      return resOk(id, {
+        text: receipt,
+        status: "done",
+        runId: task.id,
+        taskId: task.id,
+        sessionKey,
+      });
+    }
+    case "sessions.reset": {
+      const key = typeof p.key === "string" ? p.key.trim() : "";
+      if (!key) return resErr(id, "bad_request", "sessions.reset precisa de key.");
+      delete state.sessions[key];
+      saveState(state);
+      return resOk(id, { ok: true, key });
+    }
+    case "chat.abort": {
+      // A ponte não tem execução por streaming: não há nada em andamento
+      // para interromper. Responde ok com aborted:false, honestamente.
+      const sessionKey = typeof p.sessionKey === "string" ? p.sessionKey.trim() : "";
+      return resOk(id, { ok: true, aborted: false, sessionKey });
     }
     case "wake":
       return resOk(id, { ok: true });

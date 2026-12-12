@@ -194,7 +194,58 @@ async function main() {
   assert.match(histRes.payload.messages[2].content, /Resultado de teste/);
   console.log("ok WS chat.history: sessão com user + recibo + resultado");
 
-  const unknownRes = await ask("4", "metodo.inexistente");
+  // sessions.patch: o Studio sincroniza as configurações antes do primeiro
+  // envio; sem ele o chat falha com "Método desconhecido: sessions.patch".
+  const patchRes = await ask("4", "sessions.patch", {
+    key: "agent:analista:main",
+    model: "milles",
+    thinkingLevel: "High",
+    execSecurity: "allowlist",
+  });
+  assert.strictEqual(patchRes.ok, true);
+  assert.strictEqual(patchRes.payload.key, "agent:analista:main");
+  assert.strictEqual(patchRes.payload.entry.thinkingLevel, "High");
+  console.log("ok WS sessions.patch: configurações guardadas e confirmadas");
+
+  // chat.send: vira tarefa enfileirada e responde com o recibo verdadeiro.
+  const sendRes = await ask("5", "chat.send", {
+    sessionKey: "agent:analista:main",
+    message: "Teste via WS: resumo do dia",
+    deliver: false,
+    idempotencyKey: "smoke-1",
+  });
+  assert.strictEqual(sendRes.ok, true);
+  assert.match(sendRes.payload.text, /tarefa #/);
+  assert.strictEqual(sendRes.payload.status, "done");
+  assert.ok(sendRes.payload.taskId, "chat.send precisa trazer taskId");
+  console.log(`ok WS chat.send: tarefa #${sendRes.payload.taskId} enfileirada, recibo devolvido`);
+
+  // Reenvio com a mesma idempotencyKey não duplica a tarefa.
+  const dupRes = await ask("6", "chat.send", {
+    sessionKey: "agent:analista:main",
+    message: "Teste via WS: resumo do dia",
+    deliver: false,
+    idempotencyKey: "smoke-1",
+  });
+  assert.strictEqual(dupRes.ok, true);
+  assert.strictEqual(dupRes.payload.duplicate, true);
+  assert.strictEqual(dupRes.payload.taskId, sendRes.payload.taskId);
+  console.log("ok WS chat.send idempotente: mesmo taskId, sem duplicar");
+
+  // sessions.reset limpa a sessão; chat.abort responde ok (nada em streaming).
+  const resetRes = await ask("7", "sessions.reset", { key: "agent:analista:main" });
+  assert.strictEqual(resetRes.ok, true);
+  const histAfterReset = await ask("8", "chat.history", { sessionKey: "agent:analista:main" });
+  assert.strictEqual(histAfterReset.ok, true);
+  assert.strictEqual(histAfterReset.payload.messages.length, 0);
+  console.log("ok WS sessions.reset: sessão limpa");
+
+  const abortRes = await ask("9", "chat.abort", { sessionKey: "agent:analista:main" });
+  assert.strictEqual(abortRes.ok, true);
+  assert.strictEqual(abortRes.payload.aborted, false);
+  console.log("ok WS chat.abort: ok, aborted false (sem streaming na ponte)");
+
+  const unknownRes = await ask("10", "metodo.inexistente");
   assert.strictEqual(unknownRes.ok, false);
   assert.strictEqual(unknownRes.error.code, "unknown_method");
   console.log("ok WS método desconhecido -> erro unknown_method");
