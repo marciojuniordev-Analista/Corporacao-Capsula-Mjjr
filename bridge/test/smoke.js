@@ -65,7 +65,7 @@ async function main() {
       return r.json();
     }, 10000, "/health");
     assert.strictEqual(health.ok, true);
-    assert.strictEqual(health.version, "0.2.0");
+    assert.strictEqual(health.version, "0.3.0");
     assert.strictEqual(health.agents, 4);
     assert.strictEqual(health.worker_configured, true);
     console.log("ok /health:", JSON.stringify(health));
@@ -94,10 +94,33 @@ async function main() {
     throw err;
   }
 
-  // Chat: vira tarefa enfileirada, resposta é recibo verdadeiro (não trabalho).
-  const chatRes = await fetch(`http://127.0.0.1:18791/v1/chat/completions`, {
+  // Chat sem Authorization: 401 e nenhuma tarefa entra na fila. Com token
+  // errado, idem.
+  const chatBody = JSON.stringify({
+    model: "milles",
+    stream: false,
+    lane: "analista",
+    messages: [{ role: "user", content: "Tentativa sem autenticação" }],
+  });
+  const chatNoAuth = await fetch(`http://127.0.0.1:18791/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    body: chatBody,
+  });
+  assert.strictEqual(chatNoAuth.status, 401);
+  const chatWrongAuth = await fetch(`http://127.0.0.1:18791/v1/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer token-errado" },
+    body: chatBody,
+  });
+  assert.strictEqual(chatWrongAuth.status, 401);
+  console.log("ok POST /v1/chat/completions sem auth ou token errado -> 401");
+
+  // Chat autenticado: vira tarefa enfileirada, resposta é recibo verdadeiro
+  // (não trabalho).
+  const chatRes = await fetch(`http://127.0.0.1:18791/v1/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${TOKEN}` },
     body: JSON.stringify({
       model: "milles",
       stream: false,
@@ -143,25 +166,66 @@ async function main() {
   assert.strictEqual(queueFile.sessions["agent:analista:main"].messages.length, 3); // user + recibo + resultado
   console.log("ok persistência: queue.json com tarefa done e 3 mensagens na sessão");
 
-  // Gateway WS: status, agents.list, chat.history.
-  const ws = new WebSocket(`ws://127.0.0.1:18791/`);
-  await new Promise((resolve, reject) => {
-    ws.on("open", resolve);
-    ws.on("error", reject);
-  });
-  const ask = (id, method, params) =>
+  // Gateway WS autenticado: status, agents.list, chat.history.
+  const openWs = async () => {
+    const socket = new WebSocket(`ws://127.0.0.1:18791/`);
+    await new Promise((resolve, reject) => {
+      socket.on("open", resolve);
+      socket.on("error", reject);
+    });
+    return socket;
+  };
+  const makeAsk = (socket) => (id, method, params) =>
     new Promise((resolve, reject) => {
       const onMsg = (raw) => {
         const frame = JSON.parse(String(raw));
         if (frame.type === "res" && frame.id === id) {
-          ws.off("message", onMsg);
+          socket.off("message", onMsg);
           resolve(frame);
         }
       };
-      ws.on("message", onMsg);
-      ws.send(JSON.stringify({ type: "req", id, method, params: params || {} }));
+      socket.on("message", onMsg);
+      socket.send(JSON.stringify({ type: "req", id, method, params: params || {} }));
       setTimeout(() => reject(new Error(`sem resposta WS para ${method}`)), 5000);
     });
+  const waitClose = (socket) =>
+    new Promise((resolve, reject) => {
+      socket.on("close", (code) => resolve(code));
+      setTimeout(() => reject(new Error("socket não fechou")), 5000);
+    });
+
+  // Método antes de autenticar: recusado, sem leitura nem ação.
+  const wsPreAuth = await openWs();
+  const askPreAuth = makeAsk(wsPreAuth);
+  const preAuthRes = await askPreAuth("pre", "chat.history", { sessionKey: "agent:analista:main" });
+  assert.strictEqual(preAuthRes.ok, false);
+  assert.strictEqual(preAuthRes.error.code, "unauthorized");
+  console.log("ok WS método antes de autenticar -> erro unauthorized");
+
+  // Connect sem token: recusado e socket fechado com 4401.
+  const noTokenClose = waitClose(wsPreAuth);
+  const noTokenRes = await askPreAuth("pre2", "connect", { minProtocol: 3, maxProtocol: 4 });
+  assert.strictEqual(noTokenRes.ok, false);
+  assert.strictEqual(noTokenRes.error.code, "unauthorized");
+  assert.strictEqual(await noTokenClose, 4401);
+  console.log("ok WS connect sem token -> unauthorized e socket fechado (4401)");
+
+  // Connect com token errado: recusado e socket fechado com 4401.
+  const wsWrong = await openWs();
+  const askWrong = makeAsk(wsWrong);
+  const wrongClose = waitClose(wsWrong);
+  const wrongRes = await askWrong("w", "connect", {
+    minProtocol: 3,
+    maxProtocol: 4,
+    auth: { token: "token-errado" },
+  });
+  assert.strictEqual(wrongRes.ok, false);
+  assert.strictEqual(wrongRes.error.code, "unauthorized");
+  assert.strictEqual(await wrongClose, 4401);
+  console.log("ok WS connect com token errado -> unauthorized e socket fechado (4401)");
+
+  const ws = await openWs();
+  const ask = makeAsk(ws);
 
   // Handshake do GatewayBrowserClient: method "connect" precisa responder
   // hello-ok, senão o Studio fecha com 4008 e a tela mostra erro.
@@ -171,13 +235,16 @@ async function main() {
     client: { id: "control-ui", version: "dev", platform: "web", mode: "webchat" },
     role: "operator",
     scopes: ["operator.read", "operator.admin"],
-    auth: { token: "token-de-teste" },
+    auth: { token: TOKEN },
   });
   assert.strictEqual(helloRes.ok, true);
   assert.strictEqual(helloRes.payload.type, "hello-ok");
   assert.strictEqual(helloRes.payload.protocol, 4);
   assert.strictEqual(helloRes.payload.adapterType, "openclaw");
-  console.log("ok WS connect: hello-ok protocol 4, adapterType openclaw");
+  // Sem deviceToken: o cliente continua enviando o token digitado, sem
+  // guardar um token novo no navegador.
+  assert.strictEqual(helloRes.payload.auth, undefined);
+  console.log("ok WS connect com token certo: hello-ok protocol 4, sem deviceToken");
 
   const statusRes = await ask("1", "status");
   assert.strictEqual(statusRes.ok, true);
@@ -379,6 +446,21 @@ async function main() {
   assert.strictEqual(cronRes.ok, true);
   assert.deepStrictEqual(cronRes.payload.jobs, []);
   console.log("ok WS cron.list: lista vazia, sem erro");
+
+  // Broadcast só para autenticados: um socket que nunca fez connect não
+  // recebe o evento de atualização do quadro.
+  const wsListener = await openWs();
+  const heardFrames = [];
+  wsListener.on("message", (raw) => heardFrames.push(String(raw)));
+  const broadcastTrigger = await ask("27a", "tasks.update", {
+    id: requeueRes.payload.id,
+    title: "Teste: liste as demandas de hoje",
+  });
+  assert.strictEqual(broadcastTrigger.ok, true);
+  await sleep(500);
+  assert.strictEqual(heardFrames.length, 0);
+  wsListener.close();
+  console.log("ok WS broadcast: conexão não autenticada não recebe eventos");
 
   const unknownRes = await ask("27", "metodo.inexistente");
   assert.strictEqual(unknownRes.ok, false);

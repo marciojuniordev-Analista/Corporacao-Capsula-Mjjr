@@ -20,15 +20,16 @@
  * Execução: `node bridge/server.js` (a partir da raiz do repositório).
  * Variáveis de ambiente:
  *   PORT (padrão 18790), BRIDGE_DATA_DIR (padrão bridge/data),
- *   BRIDGE_TOKEN (obrigatório para os endpoints do worker; sem ele, os
- *   endpoints do worker respondem 503 e a ponte aceita tarefas mas ninguém
- *   as executa — o estado fica visível em /health).
+ *   BRIDGE_TOKEN (obrigatório: autentica o gateway WS, o
+ *   POST /v1/chat/completions e os endpoints do worker /bridge/*; sem ele,
+ *   a ponte falha fechada e recusa conexões e tarefas — o estado fica
+ *   visível em /health).
  */
 
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const { randomUUID, createHash } = require("node:crypto");
+const { randomUUID, createHash, timingSafeEqual } = require("node:crypto");
 const { WebSocketServer } = require("ws");
 
 const PORT = parseInt(process.env.PORT || "18790", 10);
@@ -37,7 +38,7 @@ const DATA_DIR = process.env.BRIDGE_DATA_DIR
   : path.join(__dirname, "data");
 const QUEUE_FILE = path.join(DATA_DIR, "queue.json");
 const BRIDGE_TOKEN = (process.env.BRIDGE_TOKEN || "").trim();
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 
 // ---------------------------------------------------------------------------
 // Equipe de agentes. Cada agente é um "lane" executado por Milles com um
@@ -98,12 +99,27 @@ const wsClients = new Set();
 function broadcastEvent(event, payload) {
   const frame = JSON.stringify({ type: "event", event, payload: payload ?? {}, seq: ++eventSeq });
   for (const ws of wsClients) {
+    // Eventos só para conexões autenticadas: quem não provou o token não
+    // recebe atividade nem resultado de tarefa.
+    if (!ws.millesAuthenticated) continue;
     try {
       ws.send(frame);
     } catch {
       // cliente desconectado: ignora
     }
   }
+}
+
+// Comparação de token em tempo constante: compara os hashes SHA-256 dos
+// dois lados (sempre 32 bytes), então nem o tamanho do token vaza pelo
+// tempo de resposta. Sem BRIDGE_TOKEN configurado, nada autentica.
+function tokenMatches(candidate) {
+  if (!BRIDGE_TOKEN || typeof candidate !== "string" || candidate.length === 0) {
+    return false;
+  }
+  const expected = createHash("sha256").update(BRIDGE_TOKEN, "utf8").digest();
+  const provided = createHash("sha256").update(candidate, "utf8").digest();
+  return timingSafeEqual(expected, provided);
 }
 
 function sessionKeyFor(agentId) {
@@ -151,7 +167,7 @@ function workerAuth(req, res) {
   }
   const auth = String(req.headers.authorization || "");
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-  if (token !== BRIDGE_TOKEN) {
+  if (!tokenMatches(token)) {
     sendJson(res, 401, { ok: false, error: { code: "unauthorized", message: "Token do worker inválido." } });
     return false;
   }
@@ -442,6 +458,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && pathname === "/registry") return sendJson(res, 200, registryPayload());
 
     if (req.method === "POST" && pathname === "/v1/chat/completions") {
+      // Criar tarefa exige o mesmo token do gateway/worker: sem
+      // Authorization válido, 401 e nenhuma tarefa entra na fila.
+      if (!workerAuth(req, res)) return;
       const body = await readBody(req);
       const out = handleChatCompletions(body || {});
       return sendJson(res, out.status, out.payload);
@@ -494,18 +513,37 @@ function resErr(id, code, message) {
   return { type: "res", id, ok: false, error: { code, message } };
 }
 
-function handleGatewayReq(frame) {
+function handleGatewayReq(frame, connection) {
   const { id, method, params } = frame;
   const p = params && typeof params === "object" ? params : {};
+  // Todo método além do connect exige conexão autenticada. Sem isso,
+  // nenhuma leitura nem ação: nem histórico, nem criar tarefa.
+  if (method !== "connect" && !connection.authenticated) {
+    return resErr(id, "unauthorized", "Conexão não autenticada: envie connect com o token do gateway.");
+  }
   switch (method) {
-    case "connect":
+    case "connect": {
       // Handshake do GatewayBrowserClient: ele envia method "connect" com
       // minProtocol 3 / maxProtocol 4 e só considera a conexão estabelecida
-      // quando recebe o payload hello-ok. Sem este case o cliente recebia
-      // unknown_method, fechava com 4008 e a tela mostrava erro.
-      // O token e a assinatura do dispositivo (params.auth / params.device)
-      // não são validados pela ponte no v0; o BRIDGE_TOKEN autentica só
-      // os endpoints HTTP do worker (/bridge/*).
+      // quando recebe o payload hello-ok. O token digitado na tela de
+      // conexão vem em params.auth.token e é conferido contra o
+      // BRIDGE_TOKEN em tempo constante. Sem token válido (ou sem
+      // BRIDGE_TOKEN configurado na ponte: falha fechada), a conexão é
+      // recusada e o socket fecha com 4401 depois da resposta.
+      // O hello-ok NÃO traz auth.deviceToken de propósito: o cliente
+      // guardaria esse token no navegador e passaria a enviá-lo; assim ele
+      // continua usando o token que o Junior digitou.
+      if (!BRIDGE_TOKEN) {
+        connection.closeAfterResponse = true;
+        return resErr(id, "unauthorized", "BRIDGE_TOKEN não configurado na ponte: conexão recusada.");
+      }
+      const auth = p.auth && typeof p.auth === "object" ? p.auth : {};
+      if (!tokenMatches(typeof auth.token === "string" ? auth.token : "")) {
+        connection.authenticated = false;
+        connection.closeAfterResponse = true;
+        return resErr(id, "unauthorized", "Token do gateway ausente ou inválido.");
+      }
+      connection.authenticated = true;
       return resOk(id, {
         type: "hello-ok",
         protocol: 4,
@@ -539,6 +577,7 @@ function handleGatewayReq(frame) {
           events: [],
         },
       });
+    }
     case "status":
       return resOk(id, {
         agents: AGENTS.map((a) => ({ id: a.id, name: a.name, role: a.role })),
@@ -811,6 +850,11 @@ function handleGatewayReq(frame) {
 }
 
 wss.on("connection", (ws) => {
+  // Estado de autenticação por conexão: nasce não autenticada e só o
+  // connect com token válido muda isso. millesAuthenticated espelha o
+  // estado para o broadcastEvent filtrar os destinatários.
+  const connection = { authenticated: false, closeAfterResponse: false };
+  ws.millesAuthenticated = false;
   wsClients.add(ws);
   ws.on("message", (raw) => {
     let frame = null;
@@ -821,7 +865,14 @@ wss.on("connection", (ws) => {
     }
     if (!frame || frame.type !== "req" || typeof frame.method !== "string") return;
     try {
-      ws.send(JSON.stringify(handleGatewayReq(frame)));
+      const response = handleGatewayReq(frame, connection);
+      ws.millesAuthenticated = connection.authenticated;
+      ws.send(JSON.stringify(response));
+      if (connection.closeAfterResponse) {
+        // 4401: não autorizado (faixa de códigos da aplicação). Fecha
+        // depois de enviar o erro para o cliente saber o motivo.
+        ws.close(4401, "unauthorized");
+      }
     } catch {
       // envio falhou: ignora
     }
