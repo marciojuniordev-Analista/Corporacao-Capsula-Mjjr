@@ -65,7 +65,7 @@ async function main() {
       return r.json();
     }, 10000, "/health");
     assert.strictEqual(health.ok, true);
-    assert.strictEqual(health.version, "0.3.0");
+    assert.strictEqual(health.version, "0.3.1");
     assert.strictEqual(health.agents, 4);
     assert.strictEqual(health.worker_configured, true);
     console.log("ok /health:", JSON.stringify(health));
@@ -461,6 +461,67 @@ async function main() {
   assert.strictEqual(heardFrames.length, 0);
   wsListener.close();
   console.log("ok WS broadcast: conexão não autenticada não recebe eventos");
+
+  // Devolutiva ao vivo no chat do agente: o resultado do worker precisa
+  // virar evento "chat" (final/error) para o Studio exibir na conversa sem
+  // recarregar — agent.activity/task.completed são ignorados pelo cliente.
+  const chatEvents = [];
+  ws.on("message", (raw) => {
+    const frame = JSON.parse(String(raw));
+    if (frame.type === "event" && frame.event === "chat") chatEvents.push(frame.payload);
+  });
+  const waitChatEvent = (runId) =>
+    waitFor(async () => {
+      const found = chatEvents.find((e) => e.runId === runId);
+      assert.ok(found, `evento chat da tarefa ${runId} ainda não chegou`);
+      return found;
+    }, 5000, `evento chat ${runId}`);
+  const postResult = async (taskId, status, result) => {
+    const r = await fetch(`http://127.0.0.1:18791/bridge/tasks/${taskId}/result`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ status, result }),
+    });
+    assert.strictEqual(r.status, 200);
+    return r.json();
+  };
+
+  // Card do Kanban tem sessionKey do agente: a devolutiva cai no chat dele.
+  const cardRes = await ask("27b", "tasks.create", {
+    title: "Card para devolutiva",
+    status: "todo",
+    assignedAgentId: "pesquisador",
+    source: "claw3d_manual",
+  });
+  assert.strictEqual(cardRes.ok, true);
+  await postResult(cardRes.payload.id, "done", "Devolutiva de teste: pesquisa pronta.");
+  const doneEvent = await waitChatEvent(cardRes.payload.id);
+  assert.strictEqual(doneEvent.state, "final");
+  assert.strictEqual(doneEvent.sessionKey, "agent:pesquisador:main");
+  assert.strictEqual(doneEvent.message.role, "assistant");
+  assert.strictEqual(doneEvent.message.content, "Devolutiva de teste: pesquisa pronta.");
+  assert.strictEqual(doneEvent.errorMessage, undefined);
+  console.log("ok devolutiva done: evento chat final no chat do agente (card do Kanban incluso)");
+
+  // Failed: evento chat error com o motivo e o desfecho explícito no texto.
+  const wsListener2 = await openWs();
+  const heardFrames2 = [];
+  wsListener2.on("message", (raw) => heardFrames2.push(String(raw)));
+  await postResult(requeueRes.payload.id, "failed", "Motivo de teste: precisa de aprovação do Junior.");
+  const failedEvent = await waitChatEvent(requeueRes.payload.id);
+  assert.strictEqual(failedEvent.state, "error");
+  assert.strictEqual(failedEvent.sessionKey, "agent:analista:main");
+  assert.match(failedEvent.message.content, /não foi executada/);
+  assert.match(failedEvent.message.content, /Motivo de teste/);
+  // No estado error o Studio exibe só o errorMessage: ele carrega o texto todo.
+  assert.strictEqual(failedEvent.errorMessage, failedEvent.message.content);
+  console.log("ok devolutiva failed: evento chat error com motivo e desfecho explícito");
+
+  // A devolutiva também não vaza para conexão não autenticada.
+  await sleep(500);
+  assert.strictEqual(heardFrames2.length, 0);
+  wsListener2.close();
+  console.log("ok devolutiva: conexão não autenticada não recebe o evento chat");
 
   const unknownRes = await ask("27", "metodo.inexistente");
   assert.strictEqual(unknownRes.ok, false);

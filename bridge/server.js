@@ -38,7 +38,7 @@ const DATA_DIR = process.env.BRIDGE_DATA_DIR
   : path.join(__dirname, "data");
 const QUEUE_FILE = path.join(DATA_DIR, "queue.json");
 const BRIDGE_TOKEN = (process.env.BRIDGE_TOKEN || "").trim();
-const VERSION = "0.3.0";
+const VERSION = "0.3.1";
 
 // ---------------------------------------------------------------------------
 // Equipe de agentes. Cada agente é um "lane" executado por Milles com um
@@ -480,13 +480,35 @@ const server = http.createServer(async (req, res) => {
       const status = body?.status === "failed" ? "failed" : "done";
       const result = typeof body?.result === "string" ? body.result : "";
       if (!result.trim()) return sendJson(res, 400, { ok: false, error: { code: "bad_request", message: "result precisa ter texto." } });
+      // Texto da devolutiva exibido no chat do agente: para failed, precisa
+      // deixar claro que a tarefa não foi executada e o motivo. O worker já
+      // manda o motivo; só prefixa quando o texto ainda não diz isso.
+      const trimmedResult = result.trim();
+      const displayText =
+        status === "failed" && !/^(não foi|nao foi|falh|erro)/i.test(trimmedResult)
+          ? `Esta tarefa não foi executada. ${trimmedResult}`
+          : trimmedResult;
       task.status = status;
-      task.result = result;
+      task.result = displayText;
       task.updatedAt = new Date().toISOString();
-      appendSessionMessage(task.sessionKey, "assistant", result);
+      appendSessionMessage(task.sessionKey, "assistant", displayText);
       saveState(state);
       broadcastEvent("agent.activity", { agentId: task.agentId, status: status === "done" ? "idle" : "error", taskId: task.id, text: `Tarefa #${task.id} ${status === "done" ? "concluída" : "falhou"}.` });
       broadcastEvent("task.completed", { taskId: task.id, agentId: task.agentId, status });
+      // Devolutiva ao vivo no chat do agente: o Studio só trata eventos
+      // "chat"/"agent"/"presence"/"heartbeat" (classifyGatewayEventKind);
+      // agent.activity e task.completed são ignorados, então sem este
+      // evento a devolutiva só aparecia ao resincronizar o histórico.
+      // No estado "error" o cliente exibe apenas `Error: <errorMessage>`
+      // (runtimeChatEventWorkflow), por isso o texto completo vai também
+      // em errorMessage. Broadcast só para conexões autenticadas.
+      broadcastEvent("chat", {
+        runId: task.id,
+        sessionKey: task.sessionKey,
+        state: status === "done" ? "final" : "error",
+        message: { role: "assistant", content: displayText, timestamp: Date.now() },
+        ...(status === "failed" ? { errorMessage: displayText } : {}),
+      });
       return sendJson(res, 200, { ok: true, task: { id: task.id, status: task.status } });
     }
 
