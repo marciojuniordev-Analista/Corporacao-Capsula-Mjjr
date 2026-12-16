@@ -28,7 +28,7 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const { randomUUID } = require("node:crypto");
+const { randomUUID, createHash } = require("node:crypto");
 const { WebSocketServer } = require("ws");
 
 const PORT = parseInt(process.env.PORT || "18790", 10);
@@ -37,7 +37,7 @@ const DATA_DIR = process.env.BRIDGE_DATA_DIR
   : path.join(__dirname, "data");
 const QUEUE_FILE = path.join(DATA_DIR, "queue.json");
 const BRIDGE_TOKEN = (process.env.BRIDGE_TOKEN || "").trim();
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 // ---------------------------------------------------------------------------
 // Equipe de agentes. Cada agente é um "lane" executado por Milles com um
@@ -54,11 +54,14 @@ const MODEL_ID = "milles";
 
 // ---------------------------------------------------------------------------
 // Persistência (arquivo JSON, sem banco). Estado: { tasks: [], sessions: {},
-// sessionSettings: {}, skills: {} }
+// sessionSettings: {}, skills: {}, config: objeto|null }
 // sessions: { "agent:<id>:main": { messages: [{role, text, timestamp}] } }
 // sessionSettings: { "agent:<id>:main": { model, thinkingLevel, execHost,
 //   execSecurity, execAsk } } — o que o Studio sincroniza via sessions.patch.
 // skills: { "<skillKey>": { enabled: boolean } } — estado de skills.update.
+// config: configuração do gateway salva via config.set (null = padrão).
+// Tarefas podem trazer campos do quadro Kanban (title, description, notes,
+// source, archived) além dos campos da fila (agentId, status, messages...).
 // ---------------------------------------------------------------------------
 function loadState() {
   try {
@@ -71,12 +74,16 @@ function loadState() {
       if (!parsed.skills || typeof parsed.skills !== "object") {
         parsed.skills = {};
       }
+      // Estado antigo (anterior ao config.get/set) não tem config: tolera.
+      if (!parsed.config || typeof parsed.config !== "object" || Array.isArray(parsed.config)) {
+        parsed.config = null;
+      }
       return parsed;
     }
   } catch {
     // arquivo ausente ou inválido: começa vazio
   }
-  return { tasks: [], sessions: {}, sessionSettings: {}, skills: {} };
+  return { tasks: [], sessions: {}, sessionSettings: {}, skills: {}, config: null };
 }
 
 function saveState(state) {
@@ -289,6 +296,132 @@ function skillsStatusPayload() {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Config do gateway (config.get/config.set). O Studio lê a config junto do
+// skills.status (Promise.all no marketplace): sem config.get, a leitura de
+// skills inteira falhava, o task-manager nunca ficava "pronto" e o Kanban
+// não abria. A config padrão lista os 4 agentes sem campo skills, o que o
+// Studio lê como allowlist indefinida (sem restrição). config.set persiste
+// o que o Studio escrever (ex.: allowlist de skills por agente).
+// ---------------------------------------------------------------------------
+function defaultConfig() {
+  return {
+    agents: {
+      list: AGENTS.map((a) => ({
+        id: a.id,
+        name: a.name,
+        ...(a.id === "coordenador" ? { default: true } : {}),
+      })),
+    },
+  };
+}
+
+function currentConfig() {
+  return state.config && typeof state.config === "object" ? state.config : defaultConfig();
+}
+
+function configHash(config) {
+  return createHash("sha256").update(JSON.stringify(config), "utf8").digest("hex");
+}
+
+function configSnapshot() {
+  const config = currentConfig();
+  return { config, hash: configHash(config), exists: true, path: null };
+}
+
+// ---------------------------------------------------------------------------
+// Quadro Kanban (tasks.list/create/update/delete). Os dados do quadro são
+// as próprias tarefas da fila da ponte, mapeadas para o formato
+// GatewayTaskRecord do Studio. Status da fila -> coluna do quadro:
+// queued->todo, working->in_progress, done->done, failed->blocked.
+// Card manual vira tarefa real (queueTask) e entra na fila do worker,
+// salvo quando já nasce done/blocked. Mapeamento de volta (create/update):
+// todo->queued, in_progress/review->working, done->done, blocked->failed.
+// ---------------------------------------------------------------------------
+const BOARD_STATUS_BY_TASK = {
+  queued: "todo",
+  working: "in_progress",
+  done: "done",
+  failed: "blocked",
+};
+const TASK_STATUS_BY_BOARD = {
+  todo: "queued",
+  in_progress: "working",
+  review: "working",
+  done: "done",
+  blocked: "failed",
+};
+
+function firstUserText(task) {
+  const msg = (Array.isArray(task.messages) ? task.messages : []).find(
+    (m) => m && m.role === "user" && typeof m.content === "string" && m.content.trim()
+  );
+  return msg ? msg.content.trim() : "";
+}
+
+function truncateTitle(text) {
+  const flat = String(text || "").replace(/\s+/g, " ").trim();
+  return flat.length > 120 ? `${flat.slice(0, 117)}...` : flat;
+}
+
+function taskBoardRecord(task) {
+  const first = firstUserText(task);
+  const notes = Array.isArray(task.notes) ? task.notes.filter((n) => typeof n === "string") : [];
+  // O resultado do worker aparece nas notas do card quando a tarefa termina.
+  if (
+    (task.status === "done" || task.status === "failed") &&
+    typeof task.result === "string" &&
+    task.result.trim() &&
+    !notes.includes(task.result)
+  ) {
+    notes.push(task.result);
+  }
+  return {
+    id: task.id,
+    title: typeof task.title === "string" && task.title.trim() ? task.title : truncateTitle(first) || "Tarefa sem título",
+    description: typeof task.description === "string" ? task.description : first,
+    status: BOARD_STATUS_BY_TASK[task.status] || "todo",
+    source: typeof task.source === "string" && task.source ? task.source : "openclaw_event",
+    sourceEventId: null,
+    assignedAgentId: task.agentId,
+    createdAt: task.createdAt,
+    updatedAt: task.updatedAt,
+    playbookJobId: null,
+    runId: null,
+    channel: null,
+    externalThreadId: task.sessionKey || null,
+    lastActivityAt: task.updatedAt,
+    notes,
+    archived: Boolean(task.archived),
+  };
+}
+
+function composeTaskText(title, description) {
+  return description && description.trim() ? `${title}\n\n${description.trim()}` : title;
+}
+
+function applyBoardStatus(task, boardStatus) {
+  const next = TASK_STATUS_BY_BOARD[boardStatus];
+  if (!next) return false;
+  const wasFinished = task.status === "done" || task.status === "failed";
+  if (wasFinished && (next === "queued" || next === "working")) {
+    // Reenfileirar gera um id novo: o worker Milles guarda um registro por
+    // id e não reexecutaria o mesmo id já concluído.
+    task.id = randomUUID().replace(/-/g, "").slice(0, 12);
+    task.result = null;
+    task.idempotencyKey = null;
+    task.receipt = null;
+  }
+  task.status = next;
+  if (next === "done" && !(typeof task.result === "string" && task.result.trim())) {
+    task.result = "Marcada como concluída no quadro Kanban.";
+  }
+  if (next === "failed" && !(typeof task.result === "string" && task.result.trim())) {
+    task.result = "Marcada como bloqueada no quadro Kanban.";
+  }
+  return true;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://localhost");
   const pathname = url.pathname;
@@ -348,7 +481,9 @@ const server = http.createServer(async (req, res) => {
 // Gateway WS mínimo (protocolo de frames do Claw3D).
 // Métodos: connect, status, agents.list, sessions.list, sessions.preview,
 // chat.history, models.list, agent.wait, wake, sessions.patch, chat.send,
-// sessions.reset, chat.abort, skills.status, skills.install, skills.update.
+// sessions.reset, chat.abort, skills.status, skills.install, skills.update,
+// config.get, config.set, tasks.list, tasks.create, tasks.update,
+// tasks.delete, cron.list.
 // ---------------------------------------------------------------------------
 const wss = new WebSocketServer({ server });
 
@@ -390,6 +525,13 @@ function handleGatewayReq(frame) {
             "skills.status",
             "skills.install",
             "skills.update",
+            "config.get",
+            "config.set",
+            "tasks.list",
+            "tasks.create",
+            "tasks.update",
+            "tasks.delete",
+            "cron.list",
             "models.list",
             "agent.wait",
             "wake",
@@ -541,6 +683,125 @@ function handleGatewayReq(frame) {
       state.skills[skillKey] = { ...(state.skills[skillKey] || {}), enabled };
       saveState(state);
       return resOk(id, { ok: true, skillKey, config: { enabled } });
+    }
+    case "config.get": {
+      return resOk(id, configSnapshot());
+    }
+    case "config.set": {
+      let next = null;
+      if (typeof p.raw === "string" && p.raw.trim()) {
+        try {
+          next = JSON.parse(p.raw);
+        } catch {
+          return resErr(id, "bad_request", "config.set: raw precisa ser JSON válido.");
+        }
+      } else if (p.config && typeof p.config === "object") {
+        next = p.config;
+      }
+      if (!next || typeof next !== "object" || Array.isArray(next)) {
+        return resErr(id, "bad_request", "config.set precisa de raw (JSON) ou config (objeto).");
+      }
+      const baseHash = typeof p.baseHash === "string" ? p.baseHash.trim() : "";
+      if (baseHash && baseHash !== configHash(currentConfig())) {
+        // A mensagem inclui a frase que o Studio reconhece para reler a
+        // config e tentar a escrita de novo (shouldRetryConfigWrite).
+        return resErr(
+          id,
+          "config_conflict",
+          "config changed since last load; re-run config.get and retry config.set."
+        );
+      }
+      state.config = next;
+      saveState(state);
+      return resOk(id, { ok: true, hash: configHash(next) });
+    }
+    case "tasks.list": {
+      const includeArchived = p.includeArchived !== false;
+      const tasks = state.tasks
+        .filter((t) => includeArchived || !t.archived)
+        .map(taskBoardRecord);
+      return resOk(id, { tasks });
+    }
+    case "tasks.create": {
+      const title = typeof p.title === "string" ? p.title.trim() : "";
+      if (!title) return resErr(id, "bad_request", "tasks.create precisa de title.");
+      const description = typeof p.description === "string" ? p.description.trim() : "";
+      const agentId =
+        typeof p.assignedAgentId === "string" && AGENT_IDS.has(p.assignedAgentId)
+          ? p.assignedAgentId
+          : "coordenador";
+      const sessionKey =
+        typeof p.externalThreadId === "string" && p.externalThreadId.startsWith("agent:")
+          ? p.externalThreadId
+          : sessionKeyFor(agentId);
+      const { task } = queueTask(agentId, sessionKey, composeTaskText(title, description), null);
+      task.title = title;
+      task.description = description;
+      task.notes = Array.isArray(p.notes) ? p.notes.filter((n) => typeof n === "string") : [];
+      task.source = typeof p.source === "string" && p.source ? p.source : "claw3d_manual";
+      task.archived = false;
+      if (typeof p.status === "string" && p.status !== "todo") {
+        applyBoardStatus(task, p.status);
+      }
+      task.updatedAt = new Date().toISOString();
+      saveState(state);
+      return resOk(id, taskBoardRecord(task));
+    }
+    case "tasks.update": {
+      const taskId = typeof p.id === "string" ? p.id.trim() : "";
+      const task = state.tasks.find((t) => t.id === taskId);
+      if (!task) return resErr(id, "not_found", `Tarefa não encontrada no quadro: ${taskId || "(sem id)"}`);
+      if (typeof p.title === "string" && p.title.trim()) task.title = p.title.trim();
+      if (typeof p.description === "string") task.description = p.description;
+      if (p.assignedAgentId !== undefined) {
+        // A fila da ponte sempre tem um agente responsável: sem atribuição
+        // (null) ou agente desconhecido volta para o coordenador.
+        task.agentId =
+          typeof p.assignedAgentId === "string" && AGENT_IDS.has(p.assignedAgentId)
+            ? p.assignedAgentId
+            : "coordenador";
+        task.sessionKey = sessionKeyFor(task.agentId);
+      }
+      if (Array.isArray(p.notes)) {
+        task.notes = p.notes.filter((n) => typeof n === "string");
+      }
+      if (p.archived !== undefined) task.archived = Boolean(p.archived);
+      if (typeof p.status === "string") {
+        applyBoardStatus(task, p.status);
+      }
+      // Se o card foi editado e a tarefa ainda vai executar, o worker
+      // recebe o texto editado, não o original.
+      if (
+        (task.status === "queued" || task.status === "working") &&
+        (p.title !== undefined || p.description !== undefined)
+      ) {
+        const text = composeTaskText(
+          typeof task.title === "string" && task.title.trim() ? task.title : truncateTitle(firstUserText(task)),
+          typeof task.description === "string" ? task.description : ""
+        );
+        task.messages = [{ role: "user", content: text }];
+      }
+      task.updatedAt = new Date().toISOString();
+      saveState(state);
+      broadcastEvent("task.updated", {
+        taskId: task.id,
+        agentId: task.agentId,
+        status: BOARD_STATUS_BY_TASK[task.status] || "todo",
+      });
+      return resOk(id, taskBoardRecord(task));
+    }
+    case "tasks.delete": {
+      const taskId = typeof p.id === "string" ? p.id.trim() : "";
+      const index = state.tasks.findIndex((t) => t.id === taskId);
+      if (index < 0) return resErr(id, "not_found", `Tarefa não encontrada no quadro: ${taskId || "(sem id)"}`);
+      state.tasks.splice(index, 1);
+      saveState(state);
+      return resOk(id, { ok: true, removed: true });
+    }
+    case "cron.list": {
+      // A ponte não tem cron jobs: o worker Milles é um job externo
+      // agendado. Lista vazia, honestamente, sem erro no quadro.
+      return resOk(id, { jobs: [] });
     }
     case "wake":
       return resOk(id, { ok: true });

@@ -65,6 +65,7 @@ async function main() {
       return r.json();
     }, 10000, "/health");
     assert.strictEqual(health.ok, true);
+    assert.strictEqual(health.version, "0.2.0");
     assert.strictEqual(health.agents, 4);
     assert.strictEqual(health.worker_configured, true);
     console.log("ok /health:", JSON.stringify(health));
@@ -276,7 +277,110 @@ async function main() {
   assert.strictEqual(skillsAfter.payload.skills.find((s) => s.skillKey === "task-manager").eligible, true);
   console.log("ok WS skills.update: estado guardado, task-manager segue elegível");
 
-  const unknownRes = await ask("15", "metodo.inexistente");
+  // config.get: o Studio lê a config junto do skills.status (Promise.all);
+  // sem ela o Kanban não abre. Padrão: 4 agentes, sem allowlist de skills.
+  const configRes = await ask("15", "config.get", {});
+  assert.strictEqual(configRes.ok, true);
+  assert.strictEqual(configRes.payload.exists, true);
+  assert.ok(typeof configRes.payload.hash === "string" && configRes.payload.hash.length > 0);
+  assert.deepStrictEqual(
+    configRes.payload.config.agents.list.map((a) => a.id),
+    ["coordenador", "desenvolvedor", "analista", "pesquisador"]
+  );
+  assert.strictEqual(configRes.payload.config.agents.list[0].default, true);
+  assert.strictEqual(configRes.payload.config.agents.list[0].skills, undefined);
+  console.log("ok WS config.get: snapshot com 4 agentes, hash e sem allowlist");
+
+  // config.set com baseHash errado: conflito claro para o Studio reler.
+  const conflictRes = await ask("16", "config.set", {
+    raw: JSON.stringify(configRes.payload.config),
+    baseHash: "hash-errado",
+  });
+  assert.strictEqual(conflictRes.ok, false);
+  assert.strictEqual(conflictRes.error.code, "config_conflict");
+  console.log("ok WS config.set baseHash errado -> erro config_conflict");
+
+  // config.set válido persiste e o próximo config.get devolve o salvo.
+  const nextConfig = { ...configRes.payload.config, bridgeSmoke: true };
+  const setRes = await ask("17", "config.set", {
+    raw: JSON.stringify(nextConfig),
+    baseHash: configRes.payload.hash,
+  });
+  assert.strictEqual(setRes.ok, true);
+  assert.ok(setRes.payload.hash && setRes.payload.hash !== configRes.payload.hash);
+  const configAfter = await ask("18", "config.get", {});
+  assert.strictEqual(configAfter.payload.config.bridgeSmoke, true);
+  assert.strictEqual(configAfter.payload.hash, setRes.payload.hash);
+  console.log("ok WS config.set: config persistida, hash novo confere no config.get");
+
+  // tasks.list: as tarefas da fila aparecem no quadro (done e todo).
+  const listRes = await ask("19", "tasks.list", { includeArchived: true });
+  assert.strictEqual(listRes.ok, true);
+  assert.strictEqual(listRes.payload.tasks.length, 2);
+  const doneCard = listRes.payload.tasks.find((t) => t.id === chat.task_id);
+  assert.ok(doneCard, "tasks.list precisa trazer a tarefa concluída");
+  assert.strictEqual(doneCard.status, "done");
+  assert.match(doneCard.title, /Teste: liste as demandas/);
+  assert.strictEqual(doneCard.assignedAgentId, "analista");
+  assert.ok(doneCard.notes.some((n) => /Resultado de teste/.test(n)), "resultado precisa aparecer nas notas");
+  const todoCard = listRes.payload.tasks.find((t) => t.id === sendRes.payload.taskId);
+  assert.strictEqual(todoCard.status, "todo");
+  console.log("ok WS tasks.list: fila mapeada para o quadro (done + todo, resultado nas notas)");
+
+  // tasks.create: card manual vira tarefa real da ponte.
+  const createRes = await ask("20", "tasks.create", {
+    title: "Card manual de teste",
+    description: "Descrição do card manual",
+    status: "todo",
+    assignedAgentId: "pesquisador",
+    notes: ["nota inicial"],
+    source: "claw3d_manual",
+  });
+  assert.strictEqual(createRes.ok, true);
+  assert.ok(createRes.payload.id, "tasks.create precisa devolver o registro com id");
+  assert.strictEqual(createRes.payload.title, "Card manual de teste");
+  assert.strictEqual(createRes.payload.status, "todo");
+  assert.strictEqual(createRes.payload.assignedAgentId, "pesquisador");
+  assert.deepStrictEqual(createRes.payload.notes, ["nota inicial"]);
+  console.log(`ok WS tasks.create: card #${createRes.payload.id} criado como tarefa da ponte`);
+
+  // tasks.update reenfileirando tarefa concluída: id novo (o worker não
+  // reexecutaria o mesmo id).
+  const requeueRes = await ask("21", "tasks.update", { id: chat.task_id, status: "todo" });
+  assert.strictEqual(requeueRes.ok, true);
+  assert.strictEqual(requeueRes.payload.status, "todo");
+  assert.notStrictEqual(requeueRes.payload.id, chat.task_id);
+  console.log(`ok WS tasks.update requeue: done -> todo com id novo #${requeueRes.payload.id}`);
+
+  // tasks.update de campos: título e status do card manual.
+  const updateCardRes = await ask("22", "tasks.update", {
+    id: createRes.payload.id,
+    title: "Card manual editado",
+    status: "in_progress",
+  });
+  assert.strictEqual(updateCardRes.ok, true);
+  assert.strictEqual(updateCardRes.payload.title, "Card manual editado");
+  assert.strictEqual(updateCardRes.payload.status, "in_progress");
+  console.log("ok WS tasks.update: título e status atualizados");
+
+  // tasks.delete remove; apagar de novo erra com not_found.
+  const deleteRes = await ask("23", "tasks.delete", { id: createRes.payload.id });
+  assert.strictEqual(deleteRes.ok, true);
+  assert.strictEqual(deleteRes.payload.removed, true);
+  const deleteAgain = await ask("24", "tasks.delete", { id: createRes.payload.id });
+  assert.strictEqual(deleteAgain.ok, false);
+  assert.strictEqual(deleteAgain.error.code, "not_found");
+  const listAfterDelete = await ask("25", "tasks.list", { includeArchived: true });
+  assert.strictEqual(listAfterDelete.payload.tasks.length, 2);
+  console.log("ok WS tasks.delete: card removido, segunda remoção -> not_found");
+
+  // cron.list: a ponte não tem cron jobs (o worker é externo).
+  const cronRes = await ask("26", "cron.list", { includeDisabled: true });
+  assert.strictEqual(cronRes.ok, true);
+  assert.deepStrictEqual(cronRes.payload.jobs, []);
+  console.log("ok WS cron.list: lista vazia, sem erro");
+
+  const unknownRes = await ask("27", "metodo.inexistente");
   assert.strictEqual(unknownRes.ok, false);
   assert.strictEqual(unknownRes.error.code, "unknown_method");
   console.log("ok WS método desconhecido -> erro unknown_method");
